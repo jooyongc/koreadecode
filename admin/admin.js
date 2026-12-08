@@ -1,15 +1,32 @@
 import { supabase } from '/assets/js/supabase-config.js';
-import { normalizeCategory } from '/assets/js/categories.js';
+
+/* Stored post categories (old and new labels) mapped onto the four guide buckets. */
+const CATEGORY_ALIASES = {
+    Book: ['book', 'booking', 'tours', 'tour', 'tickets', 'ticket', 'experience', 'experiences',
+           'k-pop', 'kpop', 'k-drama', 'kdrama', 'culture', 'entertainment', 'hallyu'],
+    Plan: ['plan', 'planning', 'travel', 'trip', 'itinerary', 'transport', 'transportation',
+           'guide', 'seoul', 'busan', 'jeju'],
+    Shop: ['shop', 'shopping', 'k-beauty', 'kbeauty', 'beauty', 'skincare', 'cosmetics',
+           'fashion', 'souvenir', 'souvenirs', 'k-fashion'],
+    Food: ['food', 'eat', 'k-food', 'kfood', 'restaurant', 'restaurants', 'recipe', 'recipes',
+           'drink', 'drinks', 'cafe', 'street food'],
+};
+const ALIAS_TO_CATEGORY = Object.fromEntries(
+    Object.entries(CATEGORY_ALIASES).flatMap(([cat, aliases]) => aliases.map(a => [a, cat])));
+function normalizeCategory(raw) {
+    if (!raw) return 'Plan';
+    return ALIAS_TO_CATEGORY[String(raw).trim().toLowerCase()] || 'Plan';
+}
 
 /* Build stamp. If the module fails to parse this never runs, and the red warning
    baked into admin/index.html stays on screen — which is exactly how a stale or
    broken admin.js announces itself. */
-const KD_ADMIN_BUILD = '2026-09-24a';
+const KD_ADMIN_BUILD = '2026-12-08a';
 console.log('[Korea Decode] admin build ' + KD_ADMIN_BUILD);
 function stampAdminBuild() {
     document.querySelectorAll('[data-admin-build]').forEach(el => {
         el.textContent = 'build ' + KD_ADMIN_BUILD +
-            ' \u00b7 manual affiliate insert, auto source read, markdown fix';
+            ' \u00b7 community moderation';
         el.style.color = 'var(--text-muted)';
     });
 }
@@ -1170,7 +1187,6 @@ async function init() {
     // later failure (blocked CDN, Quill hiccup) cannot stop them from being wired up.
     document.getElementById('btn-fetch-sources')?.addEventListener('click', fetchReferenceSources);
     renderAffiliateSlots();
-    initAdManager();
     initEssentialsManager();
     initNotesManager();
     initThumbnailMaker();
@@ -1227,6 +1243,7 @@ async function init() {
         restoreGeminiKeyFromCloud(session.user);
         loadDashboard();
         ensureStorageBucket();
+        loadCommunityCounts().catch(() => {});
     } else {
         document.getElementById('login-section').style.display = 'flex';
     }
@@ -1238,7 +1255,8 @@ async function init() {
             document.getElementById('login-section').style.display = 'none';
             restoreGeminiKeyFromCloud(session.user);
             loadDashboard();
-                ensureStorageBucket();
+            ensureStorageBucket();
+            loadCommunityCounts().catch(() => {});
         } else {
             currentUser = null;
             document.getElementById('login-section').style.display = 'flex';
@@ -1277,16 +1295,9 @@ async function init() {
     document.getElementById('btn-aff-insert')?.addEventListener('click', () => window.insertAffiliateLinksNow());
 
     document.getElementById('btn-save-settings').addEventListener('click', saveSettings);
-    document.getElementById('btn-save-hero').addEventListener('click', saveHeroSettings);
-    document.getElementById('btn-hero-search-img').addEventListener('click', searchHeroImages);
-    document.getElementById('hero-img-query').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') searchHeroImages();
-    });
-    // Live preview update
-    ['hero-label', 'hero-title-before', 'hero-title-highlight', 'hero-title-after', 'hero-bg-image'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener('input', updateHeroPreview);
-    });
+    document.getElementById('btn-save-about').addEventListener('click', saveAboutSettings);
+    document.getElementById('about-photo-url').addEventListener('input', updateAboutPreview);
+    initCommunityAdmin();
     document.getElementById('btn-remove-duplicates').addEventListener('click', removeDuplicates);
 
     document.getElementById('btn-run-automation').addEventListener('click', runAutomation);
@@ -1403,8 +1414,8 @@ const switchView = (viewName) => {
     if (viewName === 'posts') loadPosts();
     if (viewName === 'dashboard') loadDashboard();
     if (viewName === 'automation') loadQueue();
-    if (viewName === 'site-settings') loadHeroSettings();
-    if (viewName === 'ads') loadAdSlots();
+    if (viewName === 'site-settings') loadAboutSettings();
+    if (viewName === 'community') loadCommunityAdmin();
     if (viewName === 'essentials') loadEssentials();
     if (viewName === 'notes') loadNotes();
     if (viewName === 'ai-writer') {
@@ -1468,254 +1479,6 @@ function updateKeyStatusIndicator(synced) {
     } else {
         indicator.innerHTML = '<i class="ph ph-cloud-slash" style="color: var(--text-muted);"></i> <span style="color: var(--text-muted);">Local only</span>';
     }
-}
-
-/* ============================================================================
-   AD MANAGER
-   The homepage feature strip is stored in site_settings under the key
-   'feature_strip', so editing an ad is a save here — no deploy, no code change.
-   ========================================================================== */
-
-const AD_SETTINGS_KEY = 'feature_strip';
-const AD_MAX_SLOTS = 6;
-
-/** Working copy of the placements while the editor is open. */
-let adSlots = [];
-
-function blankAdSlot() {
-    return { active: true, sponsored: true, headline: '', blurb: '', cta: '', url: '', partner: '' };
-}
-
-/** Shipped defaults, used the first time the Ad Manager is opened. */
-function defaultAdSlots() {
-    return [{
-        active: true, sponsored: true,
-        headline: 'How to book a train in Korea?',
-        blurb: 'KTX seats sell out on weekends and holidays. Reserve before you fly.',
-        cta: 'Check KTX passes', url: 'https://www.klook.com/', partner: 'Klook',
-    }];
-}
-
-async function loadAdSlots() {
-    const status = document.getElementById('ad-save-status');
-    try {
-        const { data, error } = await supabase
-            .from('site_settings')
-            .select('value')
-            .eq('key', AD_SETTINGS_KEY)
-            .single();
-        if (error && error.code !== 'PGRST116') throw error;
-
-        const stored = data?.value?.slots;
-        adSlots = Array.isArray(stored) && stored.length ? stored.map(s => ({ ...blankAdSlot(), ...s }))
-                                                         : defaultAdSlots();
-        if (status) status.innerHTML = '';
-    } catch (e) {
-        console.error('[Ads] load failed:', e);
-        adSlots = defaultAdSlots();
-        if (status) status.innerHTML = `<span style="color:var(--danger);">Could not load saved ads (${e.message}). Showing defaults.</span>`;
-    }
-    renderAdRows();
-}
-
-function renderAdRows() {
-    const list = document.getElementById('ad-list');
-    if (!list) return;
-
-    // A validation message about row #3 is misleading once row #3 is gone.
-    const status = document.getElementById('ad-save-status');
-    if (status && status.dataset.sticky !== '1') status.innerHTML = '';
-
-    if (adSlots.length === 0) {
-        list.innerHTML = '<p style="color:var(--text-muted);font-size:13px;padding:14px 0;">No placements yet. The strip is hidden on the homepage until you add one.</p>';
-        updateAdPreview();
-        return;
-    }
-
-    list.innerHTML = adSlots.map((s, i) => `
-        <div class="ad-row" data-i="${i}" style="border:1px solid var(--border);border-radius:8px;padding:14px;margin:10px 0;${s.active ? '' : 'opacity:.55;'}">
-            <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-                <strong style="font-size:12px;color:var(--text-muted);">#${i + 1}</strong>
-                <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-                    <input type="checkbox" class="ad-active" ${s.active ? 'checked' : ''}> Active
-                </label>
-                <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-                    <input type="checkbox" class="ad-sponsored" ${s.sponsored ? 'checked' : ''}> Paid / sponsored
-                </label>
-                <span style="flex:1;"></span>
-                <button class="btn btn-outline btn-sm ad-up"   ${i === 0 ? 'disabled' : ''} title="Move up"><i class="ph ph-arrow-up"></i></button>
-                <button class="btn btn-outline btn-sm ad-down" ${i === adSlots.length - 1 ? 'disabled' : ''} title="Move down"><i class="ph ph-arrow-down"></i></button>
-                <button class="btn btn-outline btn-sm ad-del" style="color:var(--danger);border-color:var(--danger);" title="Delete"><i class="ph ph-trash"></i></button>
-            </div>
-            <div class="grid-2" style="gap:10px;">
-                <div class="form-group" style="margin:0;">
-                    <label class="form-label">Headline</label>
-                    <input class="form-input ad-headline" maxlength="60" value="${escHtml(s.headline)}" placeholder="How to book a train in Korea?">
-                </div>
-                <div class="form-group" style="margin:0;">
-                    <label class="form-label">Button label</label>
-                    <input class="form-input ad-cta" maxlength="28" value="${escHtml(s.cta)}" placeholder="Check KTX passes">
-                </div>
-            </div>
-            <div class="form-group" style="margin:10px 0 0;">
-                <label class="form-label">Supporting line</label>
-                <input class="form-input ad-blurb" maxlength="110" value="${escHtml(s.blurb)}" placeholder="KTX seats sell out on weekends. Reserve before you fly.">
-            </div>
-            <div class="grid-2" style="gap:10px;margin-top:10px;">
-                <div class="form-group" style="margin:0;">
-                    <label class="form-label">Link URL</label>
-                    <input class="form-input ad-url" value="${escHtml(s.url)}" placeholder="https://...">
-                </div>
-                <div class="form-group" style="margin:0;">
-                    <label class="form-label">Partner name (optional)</label>
-                    <input class="form-input ad-partner" maxlength="24" value="${escHtml(s.partner)}" placeholder="Klook">
-                </div>
-            </div>
-        </div>
-    `).join('');
-
-    updateAdPreview();
-}
-
-/** Pull the current field values back into adSlots. */
-function syncAdSlotsFromDOM() {
-    document.querySelectorAll('.ad-row').forEach(row => {
-        const i = Number(row.dataset.i);
-        if (!adSlots[i]) return;
-        adSlots[i] = {
-            active:    row.querySelector('.ad-active').checked,
-            sponsored: row.querySelector('.ad-sponsored').checked,
-            headline:  row.querySelector('.ad-headline').value.trim(),
-            blurb:     row.querySelector('.ad-blurb').value.trim(),
-            cta:       row.querySelector('.ad-cta').value.trim(),
-            url:       row.querySelector('.ad-url').value.trim(),
-            partner:   row.querySelector('.ad-partner').value.trim(),
-        };
-    });
-}
-
-function updateAdPreview() {
-    const box = document.getElementById('ad-preview');
-    if (!box) return;
-
-    const live = adSlots.filter(s => s.active && s.headline && s.url);
-    if (live.length === 0) {
-        box.innerHTML = '<p style="color:var(--text-muted);font-size:13px;">Nothing to show &mdash; the strip will be hidden on the homepage.</p>';
-        return;
-    }
-
-    box.innerHTML = live.map(s => `
-        <div style="background:#f6f6ef;color:#14140f;border-radius:14px;padding:18px 22px;margin-bottom:10px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
-            <div style="flex:1;min-width:200px;">
-                ${s.sponsored ? '<span style="display:inline-block;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#6c6c60;border:1px solid #cfcfc2;border-radius:4px;padding:2px 7px;margin-bottom:6px;">Sponsored</span>' : ''}
-                <div style="font-size:20px;font-weight:800;">${escHtml(s.headline)}</div>
-                ${s.blurb ? `<div style="font-size:13px;color:#4a4a40;margin-top:4px;">${escHtml(s.blurb)}</div>` : ''}
-            </div>
-            <div style="text-align:center;">
-                <span style="display:inline-block;background:#14140f;color:#f6f6ef;padding:12px 22px;border-radius:8px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">${escHtml(s.cta || 'Learn more')} &rarr;</span>
-                ${s.partner ? `<div style="font-size:11px;color:#6c6c60;margin-top:5px;">via ${escHtml(s.partner)}</div>` : ''}
-            </div>
-        </div>
-    `).join('');
-}
-
-async function saveAdSlots() {
-    syncAdSlotsFromDOM();
-
-    const status = document.getElementById('ad-save-status');
-    const btn = document.getElementById('btn-ad-save');
-
-    // Only complete rows are worth publishing.
-    const bad = adSlots.findIndex(s => s.active && (!s.headline || !s.url));
-    if (bad !== -1) {
-        status.innerHTML = `<span style="color:var(--danger);">Placement #${bad + 1} needs a headline and a link before it can go live.</span>`;
-        return;
-    }
-    const badUrl = adSlots.findIndex(s => s.url && !/^https?:\/\//i.test(s.url));
-    if (badUrl !== -1) {
-        status.innerHTML = `<span style="color:var(--danger);">Placement #${badUrl + 1}: the link must start with http:// or https://</span>`;
-        return;
-    }
-
-    btn.disabled = true;
-    status.innerHTML = '<span style="color:var(--text-muted);">Saving...</span>';
-
-    try {
-        const payload = { slots: adSlots };
-        const { data: existing } = await supabase
-            .from('site_settings').select('id').eq('key', AD_SETTINGS_KEY).single();
-
-        if (existing) {
-            const { error } = await supabase.from('site_settings')
-                .update({ value: payload, updated_at: new Date().toISOString() })
-                .eq('key', AD_SETTINGS_KEY);
-            if (error) throw error;
-        } else {
-            const { error } = await supabase.from('site_settings')
-                .insert({ key: AD_SETTINGS_KEY, value: payload });
-            if (error) throw error;
-        }
-
-        const liveCount = adSlots.filter(s => s.active && s.headline && s.url).length;
-        status.dataset.sticky = '1';
-        status.innerHTML = `<span style="color:var(--success);"><i class="ph ph-check-circle"></i> Published &mdash; ${liveCount} placement${liveCount === 1 ? '' : 's'} live on the homepage.</span>`;
-        setTimeout(() => { status.innerHTML = ''; status.dataset.sticky = '0'; }, 5000);
-    } catch (e) {
-        console.error('[Ads] save failed:', e);
-        status.innerHTML = `<span style="color:var(--danger);"><i class="ph ph-warning-circle"></i> ${e.message}</span>`;
-    }
-    btn.disabled = false;
-}
-
-function initAdManager() {
-    const list = document.getElementById('ad-list');
-    if (!list) return;
-
-    document.getElementById('btn-ad-add').addEventListener('click', () => {
-        syncAdSlotsFromDOM();
-        if (adSlots.length >= AD_MAX_SLOTS) {
-            document.getElementById('ad-save-status').innerHTML =
-                `<span style="color:var(--danger);">${AD_MAX_SLOTS} placements is the maximum &mdash; more than that and nobody sees the last ones.</span>`;
-            return;
-        }
-        adSlots.push(blankAdSlot());
-        renderAdRows();
-    });
-
-    document.getElementById('btn-ad-save').addEventListener('click', saveAdSlots);
-    document.getElementById('btn-ad-reload').addEventListener('click', loadAdSlots);
-
-    // Row buttons
-    list.addEventListener('click', (e) => {
-        const row = e.target.closest('.ad-row');
-        if (!row) return;
-        const i = Number(row.dataset.i);
-
-        if (e.target.closest('.ad-del')) {
-            syncAdSlotsFromDOM();
-            adSlots.splice(i, 1);
-            renderAdRows();
-        } else if (e.target.closest('.ad-up') && i > 0) {
-            syncAdSlotsFromDOM();
-            [adSlots[i - 1], adSlots[i]] = [adSlots[i], adSlots[i - 1]];
-            renderAdRows();
-        } else if (e.target.closest('.ad-down') && i < adSlots.length - 1) {
-            syncAdSlotsFromDOM();
-            [adSlots[i], adSlots[i + 1]] = [adSlots[i + 1], adSlots[i]];
-            renderAdRows();
-        }
-    });
-
-    // Live preview as you type.
-    list.addEventListener('input', () => { syncAdSlotsFromDOM(); updateAdPreview(); });
-
-    // Only the checkboxes change how a row looks, so only they redraw the list —
-    // redrawing on a text field's change event would yank focus while editing.
-    list.addEventListener('change', (e) => {
-        syncAdSlotsFromDOM();
-        if (e.target.matches('.ad-active, .ad-sponsored')) renderAdRows();
-        else updateAdPreview();
-    });
 }
 
 /* ============================================================================
@@ -2714,134 +2477,176 @@ function initNotesManager() {
     renderNoteTabs();
 }
 
-// --- SITE SETTINGS: HERO ---
-async function loadHeroSettings() {
+function escHtml(str) {
+    return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// --- ABOUT PAGE: Miss Park photo ---
+// Stored as site_settings 'hero'.miss_park_image (the key the About page reads).
+const ABOUT_DEFAULT_PHOTO = '/assets/img/miss-park.webp';
+let aboutHeroValue = {};
+
+async function loadAboutSettings() {
     try {
-        const { data, error } = await supabase
-            .from('site_settings')
-            .select('value')
-            .eq('key', 'hero')
-            .single();
-        if (error && error.code !== 'PGRST116') throw error;
-        const hero = data?.value || {};
-        document.getElementById('hero-label').value = hero.label || '';
-        document.getElementById('hero-title-before').value = hero.title_before || '';
-        document.getElementById('hero-title-highlight').value = hero.title_highlight || '';
-        document.getElementById('hero-title-after').value = hero.title_after || '';
-        document.getElementById('hero-description').value = hero.description || '';
-        document.getElementById('hero-bg-image').value = hero.bg_image || '';
-        document.getElementById('hero-cta1-text').value = hero.cta_primary_text || '';
-        document.getElementById('hero-cta1-url').value = hero.cta_primary_url || '';
-        document.getElementById('hero-cta2-text').value = hero.cta_secondary_text || '';
-        document.getElementById('hero-cta2-url').value = hero.cta_secondary_url || '';
-        updateHeroPreview();
+        const { data, error } = await supabase.from('site_settings').select('value').eq('key', 'hero').maybeSingle();
+        if (error) throw error;
+        aboutHeroValue = data?.value || {};
+        document.getElementById('about-photo-url').value = aboutHeroValue.miss_park_image || '';
+        updateAboutPreview();
     } catch (e) {
-        console.error('[Site Settings] Failed to load hero:', e);
+        console.error('[About] Failed to load:', e);
     }
 }
 
-function updateHeroPreview() {
-    const bgUrl = document.getElementById('hero-bg-image').value;
-    const label = document.getElementById('hero-label').value;
-    const before = document.getElementById('hero-title-before').value;
-    const highlight = document.getElementById('hero-title-highlight').value;
-    const after = document.getElementById('hero-title-after').value;
-
-    const img = document.getElementById('hero-preview-img');
-    if (img) img.src = bgUrl || '';
-
-    const labelEl = document.getElementById('hero-preview-label');
-    if (labelEl) labelEl.textContent = label;
-
-    const titleEl = document.getElementById('hero-preview-title');
-    if (titleEl) titleEl.innerHTML = `${escHtml(before)} <span class="hl">${escHtml(highlight)}</span>${escHtml(after)}`;
+function updateAboutPreview() {
+    const url = document.getElementById('about-photo-url').value.trim();
+    document.getElementById('about-photo-preview').src = url || ABOUT_DEFAULT_PHOTO;
 }
 
-function escHtml(str) {
-    return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-async function saveHeroSettings() {
-    const statusEl = document.getElementById('hero-save-status');
-    const btn = document.getElementById('btn-save-hero');
+async function saveAboutSettings() {
+    const statusEl = document.getElementById('about-save-status');
+    const btn = document.getElementById('btn-save-about');
+    const url = document.getElementById('about-photo-url').value.trim();
+    if (url && !/^https:\/\//i.test(url) && !url.startsWith('/')) {
+        statusEl.innerHTML = '<span style="color:var(--danger);">Use an https:// address.</span>';
+        return;
+    }
     btn.disabled = true;
     statusEl.innerHTML = '<span style="color:var(--text-muted);">Saving...</span>';
-
-    const heroData = {
-        label: document.getElementById('hero-label').value.trim(),
-        title_before: document.getElementById('hero-title-before').value.trim(),
-        title_highlight: document.getElementById('hero-title-highlight').value.trim(),
-        title_after: document.getElementById('hero-title-after').value.trim(),
-        description: document.getElementById('hero-description').value.trim(),
-        bg_image: document.getElementById('hero-bg-image').value.trim(),
-        cta_primary_text: document.getElementById('hero-cta1-text').value.trim(),
-        cta_primary_url: document.getElementById('hero-cta1-url').value.trim(),
-        cta_secondary_text: document.getElementById('hero-cta2-text').value.trim(),
-        cta_secondary_url: document.getElementById('hero-cta2-url').value.trim(),
-    };
-
     try {
-        // Upsert: try update first, then insert
-        const { data: existing } = await supabase
-            .from('site_settings')
-            .select('id')
-            .eq('key', 'hero')
-            .single();
-
-        if (existing) {
-            const { error } = await supabase
-                .from('site_settings')
-                .update({ value: heroData, updated_at: new Date().toISOString() })
-                .eq('key', 'hero');
-            if (error) throw error;
-        } else {
-            const { error } = await supabase
-                .from('site_settings')
-                .insert({ key: 'hero', value: heroData });
-            if (error) throw error;
-        }
-
-        statusEl.innerHTML = '<span style="color:var(--success);"><i class="ph ph-check-circle"></i> Saved successfully!</span>';
+        const value = { ...aboutHeroValue };
+        if (url) value.miss_park_image = url; else delete value.miss_park_image;
+        const { data: existing } = await supabase.from('site_settings').select('id').eq('key', 'hero').maybeSingle();
+        const { error } = existing
+            ? await supabase.from('site_settings').update({ value, updated_at: new Date().toISOString() }).eq('key', 'hero')
+            : await supabase.from('site_settings').insert({ key: 'hero', value });
+        if (error) throw error;
+        aboutHeroValue = value;
+        statusEl.innerHTML = '<span style="color:var(--success);"><i class="ph ph-check-circle"></i> Saved. The About page shows it now.</span>';
         setTimeout(() => { statusEl.innerHTML = ''; }, 3000);
     } catch (e) {
-        console.error('[Site Settings] Save failed:', e);
-        statusEl.innerHTML = `<span style="color:var(--danger);"><i class="ph ph-warning-circle"></i> Error: ${e.message}</span>`;
+        console.error('[About] Save failed:', e);
+        statusEl.innerHTML = `<span style="color:var(--danger);">Error: ${escHtml(e.message)}</span>`;
     }
     btn.disabled = false;
 }
 
-async function searchHeroImages() {
-    const query = document.getElementById('hero-img-query').value.trim();
-    if (!query) return;
+// --- COMMUNITY MODERATION ---
+// Everything goes through community_admin_* functions (scripts/community-admin.sql),
+// which check that the signed-in account is a moderator.
+const CM_HELP = {
+    held: 'Held by the spam filter (links, phone numbers, promo keywords) or hidden after 3 reports. Publish the good ones, delete the rest.',
+    reported: 'Anything a reader reported, visible or not. Publishing clears its reports.',
+    recent: 'The newest posts and comments.',
+};
+let cmFilter = 'held';
 
-    const container = document.getElementById('hero-img-results');
-    container.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:16px;">Searching...</div>';
+function cmTimeAgo(iso) {
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 60) return `${Math.max(m, 0)}m ago`;
+    if (m < 1440) return `${Math.round(m / 60)}h ago`;
+    return new Date(iso).toLocaleDateString();
+}
 
+function cmFriendlyError(e) {
+    const msg = e?.message || String(e);
+    if (/community_admin|does not exist|Could not find the function/i.test(msg))
+        return 'Community admin is not set up yet. Run scripts/community-admin.sql in the Supabase SQL editor.';
+    if (/Not allowed|permission denied/i.test(msg))
+        return 'This account is not a community moderator. Add it in community_moderators (see scripts/community-admin.sql).';
+    return msg;
+}
+
+async function loadCommunityCounts() {
+    const { data, error } = await supabase.rpc('community_admin_counts');
+    if (error) throw error;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v ?? '–'; };
+    set('cm-stat-held', data.held);
+    set('cm-stat-reported', data.reported);
+    set('cm-stat-posts', data.posts_today);
+    set('cm-stat-comments', data.comments_today);
+    const badge = document.getElementById('cm-nav-badge');
+    if (badge) { badge.textContent = data.held; badge.hidden = !data.held; }
+}
+
+async function loadCommunityAdmin() {
+    const list = document.getElementById('cm-admin-list');
+    document.getElementById('cm-admin-help').textContent = CM_HELP[cmFilter];
+    document.querySelectorAll('[data-cm-filter]').forEach(b => b.classList.toggle('active', b.dataset.cmFilter === cmFilter));
+    list.innerHTML = '<div class="cm-admin-empty">Loading...</div>';
     try {
-        const resp = await fetch(`/image-proxy?source=unsplash&query=${encodeURIComponent(query)}&count=8&orientation=landscape`);
-        const data = await resp.json();
-        if (!data.images || data.images.length === 0) {
-            container.innerHTML = '<div style="text-align:center; color:var(--text-muted); padding:16px;">No images found</div>';
-            return;
-        }
-        container.innerHTML = data.images.map(img => `
-            <div class="image-grid-item" data-url="${img.url}">
-                <img src="${img.thumb}" alt="${img.alt || query}" loading="lazy">
-            </div>
-        `).join('');
-
-        // Click to select
-        container.querySelectorAll('.image-grid-item').forEach(item => {
-            item.addEventListener('click', () => {
-                const url = item.dataset.url;
-                document.getElementById('hero-bg-image').value = url;
-                updateHeroPreview();
-                container.innerHTML = '';
-            });
-        });
+        const [{ data, error }] = await Promise.all([
+            supabase.rpc('community_admin_list', { p_filter: cmFilter, p_limit: 100 }),
+            loadCommunityCounts(),
+        ]);
+        if (error) throw error;
+        renderCommunityAdmin(data || []);
     } catch (e) {
-        container.innerHTML = `<div style="color:var(--danger); padding:16px;">${e.message}</div>`;
+        console.error('[Community] load failed:', e);
+        list.innerHTML = `<div class="cm-admin-empty" style="color:var(--danger);">${escHtml(cmFriendlyError(e))}</div>`;
     }
+}
+
+function renderCommunityAdmin(items) {
+    const list = document.getElementById('cm-admin-list');
+    if (!items.length) {
+        list.innerHTML = `<div class="cm-admin-empty">${cmFilter === 'held' ? 'Nothing waiting for review.' : cmFilter === 'reported' ? 'No reports.' : 'No posts yet.'}</div>`;
+        return;
+    }
+    list.innerHTML = items.map(it => {
+        const link = `/#/post/${encodeURIComponent(it.post_id)}`;
+        const body = (it.body || '').slice(0, 280);
+        return `
+        <div class="cm-admin-row${it.hidden ? ' is-hidden' : ''}" data-type="${escHtml(it.type)}" data-id="${escHtml(it.id)}">
+            <div class="cm-admin-meta">
+                <span class="status-badge ${it.hidden ? 'status-scheduled' : 'status-published'}">${it.hidden ? 'Hidden' : 'Live'}</span>
+                <span class="cm-admin-type">${it.type === 'post' ? 'Post' : 'Comment'}</span>
+                <span>d/${escHtml(it.board_slug)}</span>
+                <span>${escHtml(it.author_name)}</span>
+                <span>${cmTimeAgo(it.created_at)}</span>
+                ${it.reports ? `<span class="cm-admin-reports"><i class="ph ph-flag"></i> ${it.reports}</span>` : ''}
+            </div>
+            <div class="cm-admin-title">${it.type === 'comment' ? '<span class="cm-admin-on">on</span> ' : ''}${escHtml(it.title)}</div>
+            ${body ? `<div class="cm-admin-body">${escHtml(body)}${it.body.length > 280 ? '…' : ''}</div>` : ''}
+            <div class="cm-admin-actions">
+                ${it.hidden
+                    ? '<button type="button" class="btn btn-primary btn-sm" data-cm-act="publish"><i class="ph ph-check"></i> Publish</button>'
+                    : '<button type="button" class="btn btn-outline btn-sm" data-cm-act="hide"><i class="ph ph-eye-slash"></i> Hide</button>'}
+                <button type="button" class="btn btn-danger btn-sm" data-cm-act="delete"><i class="ph ph-trash"></i> Delete</button>
+                ${it.hidden ? '' : `<a class="btn btn-outline btn-sm" href="${link}" target="_blank" rel="noopener"><i class="ph ph-arrow-square-out"></i> View</a>`}
+            </div>
+        </div>`;
+    }).join('');
+}
+
+async function communityAdminAction(row, act) {
+    const type = row.dataset.type, id = row.dataset.id;
+    if (act === 'delete' && !confirm(type === 'post'
+        ? 'Delete this post and all its comments for good?'
+        : 'Delete this comment (and replies to it) for good?')) return;
+    row.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    const { error } = act === 'delete'
+        ? await supabase.rpc('community_admin_delete', { p_type: type, p_id: id })
+        : await supabase.rpc('community_admin_set_hidden', { p_type: type, p_id: id, p_hidden: act === 'hide' });
+    if (error) {
+        alert(cmFriendlyError(error));
+        row.querySelectorAll('button').forEach(b => { b.disabled = false; });
+        return;
+    }
+    loadCommunityAdmin();
+}
+
+function initCommunityAdmin() {
+    document.querySelectorAll('[data-cm-filter]').forEach(btn => btn.addEventListener('click', () => {
+        cmFilter = btn.dataset.cmFilter;
+        loadCommunityAdmin();
+    }));
+    document.getElementById('btn-cm-refresh').addEventListener('click', loadCommunityAdmin);
+    document.getElementById('cm-admin-list').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cm-act]');
+        if (btn) communityAdminAction(btn.closest('.cm-admin-row'), btn.dataset.cmAct);
+    });
 }
 
 // --- MODALS ---
