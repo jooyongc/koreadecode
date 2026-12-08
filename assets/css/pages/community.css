@@ -894,3 +894,27 @@
   .cm-modal { padding: 0; align-items: flex-end; }
   .cm-modal-panel { max-height: 92dvh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 }
+
+/* --- Nickname (no login) --- */
+.cm-reply-form .cm-nick {
+  width: 100%;
+  max-width: 220px;
+  margin-top: var(--space-sm);
+  padding: 9px 12px;
+  background: #0f0f0f;
+  border: 1px solid var(--cm-border);
+  border-radius: 10px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+}
+.cm-reply-form .cm-nick:focus { outline: none; border-color: var(--accent); }
+.cm-form-note { font-size: 0.78rem; color: var(--text-muted); margin-bottom: var(--space-sm); }
+.cm-form-error { display: block; margin-bottom: var(--space-sm); }
+.cm-form-error:empty { display: none; }
+.cm-page button:disabled { opacity: 0.6; cursor: wait; }
+
+/* --- Anti-spam --- */
+.cm-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.cm-report { color: var(--text-muted); margin-left: auto; }
+.cm-comment-actions .cm-report { margin-left: 0; }

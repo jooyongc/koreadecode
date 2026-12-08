@@ -8,8 +8,10 @@
  *   #/post/<id>        → post detail with nested comments
  *   ?sort=latest       → Latest tab (default Trending)
  *
- * Phase 1: seed content (community-data.js) + localStorage for votes,
- * new posts and comments. Editorial cards read real posts from Supabase.
+ * Posts/comments/votes: Supabase (community_* tables, anonymous nickname
+ * board, see scripts/create-community.sql). If those tables are not there
+ * the page falls back to seed content + localStorage.
+ * Editorial cards read real blog posts from Supabase.
  */
 
 import {
@@ -20,8 +22,10 @@ import {
 const LS_VOTES = 'kd_community_votes';
 const LS_POSTS = 'kd_community_posts';
 const LS_COMMENTS = 'kd_community_comments';
+const LS_VOTES_DB = 'kd_community_votes_db';
+const LS_NAME = 'kd_community_name';
+const LS_REPORTS = 'kd_community_reports';
 const FLAIRS = ['Question', 'Tip', 'Haul', 'Price Check'];
-const ME = { handle: 'you', role: 'member' };
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=480&q=70';
 
 /* ------------------------------------------------------------------ */
@@ -134,42 +138,227 @@ async function copyText(text, okMessage) {
 /* Store                                                              */
 /* ------------------------------------------------------------------ */
 
+const POST_COLS = 'id, board_slug, author_name, author_role, author_note, flair, title, body, thumbnail_url, spec_korean_name, spec_romanized, spec_price_krw, spec_local_tip, vote_count, created_at';
+const COMMENT_COLS = 'id, post_id, parent_id, author_name, author_role, author_note, body, is_local_answer, vote_count, created_at';
+
+function mapPost(r) {
+  return {
+    id: r.id,
+    board: r.board_slug,
+    author: { handle: r.author_name, role: r.author_role || 'member', note: r.author_note || undefined },
+    flair: r.flair,
+    title: r.title,
+    body: r.body || '',
+    thumbnail: r.thumbnail_url || undefined,
+    spec: r.spec_korean_name
+      ? { koreanName: r.spec_korean_name, romanized: r.spec_romanized || '', priceKRW: r.spec_price_krw, localTip: r.spec_local_tip || '' }
+      : undefined,
+    votes: r.vote_count || 0,
+    createdAt: r.created_at,
+  };
+}
+
+function mapComment(r) {
+  return {
+    id: r.id,
+    postId: r.post_id,
+    parentId: r.parent_id || null,
+    author: { handle: r.author_name, role: r.author_role || 'member', note: r.author_note || undefined },
+    body: r.body,
+    isLocalAnswer: Boolean(r.is_local_answer),
+    votes: r.vote_count || 0,
+    createdAt: r.created_at,
+  };
+}
+
+function friendlyError(error) {
+  const msg = String(error?.message || '');
+  if (/too many/i.test(msg)) return 'Too many actions in a short time. Please wait a moment.';
+  if (/not found/i.test(msg)) return 'That post is no longer available.';
+  return 'Could not save. Please check your input and try again.';
+}
+
+/**
+ * Two modes:
+ *  - 'db'    : community_posts / community_comments in Supabase (shared by everyone).
+ *              Writes go through the community_add_post / community_add_comment /
+ *              community_vote functions (scripts/create-community.sql).
+ *  - 'local' : fallback when the tables are not there yet — seed data plus
+ *              this browser's localStorage, as in Phase 1.
+ */
 const store = {
+  mode: 'local',
   votes: readLS(LS_VOTES, {}),
   userPosts: readLS(LS_POSTS, []),
   userComments: readLS(LS_COMMENTS, []),
+  dbPosts: [],
+  dbComments: [],
+  reports: readLS(LS_REPORTS, {}),
+
+  hasReported(type, id) {
+    return Boolean(this.reports[`${type}:${id}`]);
+  },
+  /** Returns true if the item is now hidden (3+ reports). */
+  async report(type, id) {
+    if (this.mode === 'db') {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.rpc('community_report', { p_type: type, p_id: id });
+      if (error) throw error;
+      if (data === true) {
+        if (type === 'post') this.dbPosts = this.dbPosts.filter((p) => p.id !== id);
+        else this.dbComments = this.dbComments.filter((c) => c.id !== id);
+      }
+    }
+    this.reports[`${type}:${id}`] = 1;
+    writeLS(LS_REPORTS, this.reports);
+  },
+
+  async load() {
+    try {
+      const supabase = await getSupabase();
+      const [posts, comments] = await Promise.all([
+        supabase.from('community_posts').select(POST_COLS).order('created_at', { ascending: false }).limit(500),
+        supabase.from('community_comments').select(COMMENT_COLS).order('created_at', { ascending: true }).limit(5000),
+      ]);
+      if (posts.error) throw posts.error;
+      if (comments.error) throw comments.error;
+      this.dbPosts = (posts.data || []).map(mapPost);
+      this.dbComments = (comments.data || []).map(mapComment);
+      this.mode = 'db';
+      this.votes = readLS(LS_VOTES_DB, {});
+    } catch (err) {
+      console.warn('[Community] Using local mode:', err?.message || err);
+      this.mode = 'local';
+    }
+  },
 
   posts() {
-    return [...this.userPosts, ...SEED_POSTS];
+    return this.mode === 'db' ? this.dbPosts : [...this.userPosts, ...SEED_POSTS];
   },
   post(id) {
     return this.posts().find((p) => p.id === id);
   },
+  allComments() {
+    return this.mode === 'db' ? this.dbComments : [...SEED_COMMENTS, ...this.userComments];
+  },
   comments(postId) {
-    return [...SEED_COMMENTS, ...this.userComments].filter((c) => c.postId === postId);
+    return this.allComments().filter((c) => c.postId === postId);
+  },
+  item(type, id) {
+    return type === 'post' ? this.post(id) : this.allComments().find((c) => c.id === id);
   },
   hasVoted(type, id) {
     return Boolean(this.votes[`${type}:${id}`]);
   },
   score(type, item) {
-    return item.votes + (this.hasVoted(type, item.id) ? 1 : 0);
+    // In db mode the server count already includes this browser's vote
+    return item.votes + (this.mode === 'local' && this.hasVoted(type, item.id) ? 1 : 0);
   },
-  toggleVote(type, id) {
+  saveVotes() {
+    writeLS(this.mode === 'db' ? LS_VOTES_DB : LS_VOTES, this.votes);
+  },
+
+  /** Toggle this browser's upvote. Returns the new on/off state. */
+  async toggleVote(type, id) {
     const key = `${type}:${id}`;
-    if (this.votes[key]) delete this.votes[key];
-    else this.votes[key] = 1;
-    writeLS(LS_VOTES, this.votes);
-    return Boolean(this.votes[key]);
+    const on = !this.votes[key];
+    if (on) this.votes[key] = 1;
+    else delete this.votes[key];
+    this.saveVotes();
+    if (this.mode !== 'db') return on;
+
+    const item = this.item(type, id);
+    if (item) item.votes = Math.max(0, item.votes + (on ? 1 : -1));
+    const supabase = await getSupabase();
+    const { data, error } = await supabase.rpc('community_vote', { p_type: type, p_id: id, p_delta: on ? 1 : -1 });
+    if (error) {
+      if (on) delete this.votes[key];
+      else this.votes[key] = 1;
+      this.saveVotes();
+      if (item) item.votes = Math.max(0, item.votes + (on ? -1 : 1));
+      throw error;
+    }
+    if (item && typeof data === 'number') item.votes = data;
+    return on;
   },
-  addPost(post) {
+
+  async addPost(f) {
+    if (this.mode === 'db') {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.rpc('community_add_post', {
+        p_board: f.board,
+        p_author: f.author,
+        p_flair: f.flair,
+        p_title: f.title,
+        p_body: f.body,
+        p_thumbnail: f.thumbnail || null,
+        p_korean_name: f.spec?.koreanName || null,
+        p_price_krw: f.spec?.priceKRW || null,
+        p_local_tip: f.spec?.localTip || null,
+      });
+      if (error) throw error;
+      const post = mapPost(data);
+      post.held = Boolean(data.hidden);
+      if (!post.held) this.dbPosts.unshift(post);
+      return post;
+    }
+    const post = {
+      id: `u-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      board: f.board,
+      author: { handle: f.author, role: 'member' },
+      flair: f.flair,
+      title: f.title,
+      body: f.body,
+      thumbnail: f.thumbnail || undefined,
+      spec: f.spec,
+      votes: 0,
+      createdAt: new Date().toISOString(),
+    };
     this.userPosts.unshift(post);
     writeLS(LS_POSTS, this.userPosts);
+    return post;
   },
-  addComment(comment) {
+
+  async addComment(f) {
+    if (this.mode === 'db') {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.rpc('community_add_comment', {
+        p_post: f.postId,
+        p_parent: f.parentId,
+        p_author: f.author,
+        p_body: f.body,
+      });
+      if (error) throw error;
+      const comment = mapComment(data);
+      comment.held = Boolean(data.hidden);
+      if (!comment.held) this.dbComments.push(comment);
+      return comment;
+    }
+    const comment = {
+      id: `uc-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      postId: f.postId,
+      parentId: f.parentId,
+      author: { handle: f.author, role: 'member' },
+      body: f.body,
+      votes: 0,
+      createdAt: new Date().toISOString(),
+    };
     this.userComments.push(comment);
     writeLS(LS_COMMENTS, this.userComments);
+    return comment;
   },
 };
+
+/* Nickname used for posts and comments (no login) */
+function getNickname() {
+  try { return localStorage.getItem(LS_NAME) || ''; } catch { return ''; }
+}
+function setNickname(name) {
+  try { localStorage.setItem(LS_NAME, name); } catch { /* ignore */ }
+}
+function validNickname(name) {
+  return name.length >= 2 && name.length <= 24;
+}
 
 /* ------------------------------------------------------------------ */
 /* Editorial (real blog posts from Supabase)                          */
@@ -274,6 +463,7 @@ const ui = {
   query: '',
   collapsed: new Set(),
   replyingTo: null, // comment id with open inline reply box
+  ready: false, // true once posts are loaded
 };
 
 function parseRoute() {
@@ -344,6 +534,12 @@ function specBar(spec, compact = false) {
       ${price}
       ${tip}
     </div>`;
+}
+
+function reportButton(type, id) {
+  const done = store.hasReported(type, id);
+  return `<button type="button" class="cm-action cm-report" data-action="report" data-type="${type}" data-id="${esc(id)}" ${done ? 'disabled' : ''}>
+    <i class="ph ph-flag"></i> ${done ? 'Reported' : 'Report'}</button>`;
 }
 
 function votePill(type, item, extraClass = '') {
@@ -549,6 +745,8 @@ function replyForm(parentId) {
     <form class="cm-reply-form cm-reply-inline" data-parent="${esc(parentId)}">
       <label class="sr-only" for="cm-reply-${esc(parentId)}">Reply</label>
       <textarea id="cm-reply-${esc(parentId)}" name="body" rows="3" placeholder="Write a reply..." required></textarea>
+      <label class="sr-only" for="cm-nick-${esc(parentId)}">Nickname</label>
+      <input type="text" class="cm-nick" id="cm-nick-${esc(parentId)}" name="nickname" minlength="2" maxlength="24" placeholder="Nickname" value="${esc(getNickname())}" required autocomplete="nickname">
       <div class="cm-reply-actions">
         <button type="button" class="cm-action" data-action="cancel-reply">Cancel</button>
         <button type="submit" class="cm-btn-primary">Reply</button>
@@ -576,6 +774,7 @@ function commentNode(node, depth = 0) {
         <div class="cm-comment-actions">
           ${votePill('comment', node, 'cm-vote-sm')}
           <button type="button" class="cm-action" data-action="reply" data-id="${esc(node.id)}"><i class="ph ph-arrow-bend-up-left"></i> Reply</button>
+          ${reportButton('comment', node.id)}
         </div>
         ${ui.replyingTo === node.id ? replyForm(node.id) : ''}
         ${node.children.length ? `<div class="cm-children">${node.children.map((c) => commentNode(c, depth + 1)).join('')}</div>` : ''}
@@ -621,12 +820,15 @@ function renderPost(route) {
             ${votePill('post', post)}
             <span class="cm-action cm-action-static"><i class="ph ph-chat-circle"></i> ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}</span>
             <button type="button" class="cm-action" data-action="share" data-id="${esc(post.id)}"><i class="ph ph-share-network"></i> Share</button>
+            ${reportButton('post', post.id)}
           </div>
         </article>
 
         <form class="cm-reply-form" data-parent="">
           <label class="sr-only" for="cm-reply-root">Add a comment</label>
           <textarea id="cm-reply-root" name="body" rows="3" placeholder="Know the answer? Share what locals do..." required></textarea>
+          <label class="sr-only" for="cm-nick-root">Nickname</label>
+          <input type="text" class="cm-nick" id="cm-nick-root" name="nickname" minlength="2" maxlength="24" placeholder="Nickname" value="${esc(getNickname())}" required autocomplete="nickname">
           <div class="cm-reply-actions"><button type="submit" class="cm-btn-primary">Comment</button></div>
         </form>
 
@@ -660,6 +862,7 @@ function renderPost(route) {
 let lastRouteKey = '';
 
 function render() {
+  if (!ui.ready) return;
   const route = parseRoute();
   renderNav(route);
   if (route.view !== 'post') document.title = 'Community — Ask Seoul Locals | Korea Decode';
@@ -690,6 +893,7 @@ function openCreate(boardSlug) {
   const current = route.view === 'post' ? store.post(route.postId)?.board : route.board;
   const selected = boardBySlug(boardSlug) ? boardSlug : boardBySlug(current) ? current : BOARDS[0].slug;
   form.board.value = selected;
+  form.nickname.value = getNickname();
   setSpecOpen(false);
   updateCreateUI();
 
@@ -742,12 +946,13 @@ function fieldError(name, message) {
   if (el) el.textContent = message;
 }
 
-function submitCreate(e) {
+async function submitCreate(e) {
   e.preventDefault();
   const form = e.target;
   form.querySelectorAll('.cm-field-error').forEach((el) => { el.textContent = ''; });
 
   const boardSlug = form.board.value;
+  const nickname = form.nickname.value.trim();
   const flair = form.flair.value || 'Question';
   const title = form.title.value.trim();
   const body = form.body.value.trim();
@@ -764,8 +969,9 @@ function submitCreate(e) {
   };
 
   if (!boardBySlug(boardSlug)) fail('board', 'Pick a board.');
+  if (!validNickname(nickname)) fail('nickname', 'Nickname needs 2–24 characters.');
   if (title.length < 6) fail('title', 'Title needs at least 6 characters.');
-  if (image && !/^https?:\/\/\S+$/i.test(image)) fail('image', 'Use a full image URL starting with https://');
+  if (image && !/^https:\/\/\S+$/i.test(image)) fail('image', 'Use a full image URL starting with https://');
   if (specOn) {
     if (!koreanName) fail('koreanName', 'Add the Korean name (한글명).');
     if (!(priceKRW > 0)) fail('priceKRW', 'Add a price in KRW.');
@@ -775,19 +981,37 @@ function submitCreate(e) {
     return;
   }
 
-  const post = {
-    id: `u-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-    board: boardSlug,
-    author: ME,
-    flair: FLAIRS.includes(flair) ? flair : 'Question',
-    title,
-    body,
-    thumbnail: image || undefined,
-    spec: specOn ? { koreanName, romanized: '', priceKRW, localTip } : undefined,
-    votes: 0,
-    createdAt: new Date().toISOString(),
-  };
-  store.addPost(post);
+  // Honeypot: real people never see this field; bots fill it. Pretend it worked.
+  if (form.website.value) {
+    closeCreate();
+    return;
+  }
+
+  const submit = $('#cm-submit');
+  submit.disabled = true;
+  let created;
+  try {
+    created = await store.addPost({
+      board: boardSlug,
+      author: nickname,
+      flair: FLAIRS.includes(flair) ? flair : 'Question',
+      title,
+      body,
+      thumbnail: image || undefined,
+      spec: specOn ? { koreanName, romanized: '', priceKRW, localTip } : undefined,
+    });
+  } catch (err) {
+    fieldError('form', friendlyError(err));
+    return;
+  } finally {
+    submit.disabled = false;
+  }
+  setNickname(nickname);
+  if (created.held) {
+    closeCreate();
+    toast('Thanks! Your post is waiting for a quick review.');
+    return;
+  }
   ui.query = '';
   $('#cm-search').value = '';
   closeCreate();
@@ -818,13 +1042,28 @@ function onClick(e) {
   switch (action) {
     case 'vote': {
       const { type, id } = actionEl.dataset;
-      const on = store.toggleVote(type, id);
-      actionEl.classList.toggle('active', on);
-      actionEl.setAttribute('aria-pressed', String(on));
-      const item = type === 'post'
-        ? store.post(id)
-        : [...SEED_COMMENTS, ...store.userComments].find((c) => c.id === id);
-      if (item) actionEl.querySelector('span').textContent = formatCount(store.score(type, item));
+      const paint = () => {
+        const on = store.hasVoted(type, id);
+        actionEl.classList.toggle('active', on);
+        actionEl.setAttribute('aria-pressed', String(on));
+        const item = store.item(type, id);
+        if (item) actionEl.querySelector('span').textContent = formatCount(store.score(type, item));
+      };
+      const pending = store.toggleVote(type, id);
+      paint();
+      actionEl.disabled = true;
+      pending
+        .catch((err) => toast(friendlyError(err)))
+        .finally(() => { actionEl.disabled = false; paint(); });
+      break;
+    }
+    case 'report': {
+      const { type, id } = actionEl.dataset;
+      if (!window.confirm(`Report this ${type} as spam or abuse?`)) break;
+      actionEl.disabled = true;
+      store.report(type, id)
+        .then(() => { toast('Reported. Thanks for keeping the board clean.'); render(); })
+        .catch((err) => { actionEl.disabled = false; toast(friendlyError(err)); });
       break;
     }
     case 'copy-ko':
@@ -877,7 +1116,7 @@ function onClick(e) {
   }
 }
 
-function onSubmit(e) {
+async function onSubmit(e) {
   const form = e.target;
   if (form.id === 'cm-create-form') {
     submitCreate(e);
@@ -887,17 +1126,39 @@ function onSubmit(e) {
   e.preventDefault();
   const route = parseRoute();
   const body = form.body.value.trim();
-  if (!body || route.view !== 'post') return;
-  const comment = {
-    id: `uc-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-    postId: route.postId,
-    parentId: form.dataset.parent || null,
-    author: ME,
-    body,
-    votes: 0,
-    createdAt: new Date().toISOString(),
-  };
-  store.addComment(comment);
+  const nickname = form.nickname.value.trim();
+  if (route.view !== 'post') return;
+  if (!validNickname(nickname)) {
+    toast('Nickname needs 2–24 characters.');
+    form.nickname.focus();
+    return;
+  }
+  if (!body) {
+    form.body.focus();
+    return;
+  }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  let comment;
+  try {
+    comment = await store.addComment({
+      postId: route.postId,
+      parentId: form.dataset.parent || null,
+      author: nickname,
+      body,
+    });
+  } catch (err) {
+    button.disabled = false;
+    toast(friendlyError(err));
+    return;
+  }
+  setNickname(nickname);
+  if (comment.held) {
+    form.body.value = '';
+    button.disabled = false;
+    toast('Thanks! Your comment is waiting for a quick review.');
+    return;
+  }
   if (comment.parentId) ui.collapsed.delete(comment.parentId);
   ui.replyingTo = null;
   render();
@@ -939,8 +1200,9 @@ function fillCreateForm() {
   form.addEventListener('change', updateCreateUI);
 }
 
-export function initCommunity() {
+export async function initCommunity() {
   if (!$('#cm-view')) return;
+  $('#cm-view').innerHTML = '<div class="cm-empty cm-empty-sm"><div class="spinner"></div></div>';
 
   fillCreateForm();
 
@@ -964,8 +1226,10 @@ export function initCommunity() {
   document.addEventListener('keydown', onKeydown);
   window.addEventListener('hashchange', render);
 
-  render();
   loadSpotlight();
+  await store.load();
+  ui.ready = true;
+  render();
 }
 
 // Exposed for console debugging / Phase 2 migration checks
