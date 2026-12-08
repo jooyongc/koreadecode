@@ -300,8 +300,7 @@
         <div class="header-inner">
             <a href="/" class="site-logo">Korea <span class="logo-accent">Decode</span></a>
             <nav class="site-nav">
-                <a href="/">Home</a>
-                <a href="/community/">Community</a>
+                <a href="/">Community</a>
                 <a href="/about/">About</a>
             </nav>
         </div>
@@ -330,8 +329,8 @@
                     <p class="about-misspark-role">Tour guide, Korean language teacher and editor of Korea Decode</p>
                     <p>Born in Korea. I work as a licensed tour guide and Korean language teacher, meeting travellers from around the world every week. Korea Decode is where I answer the questions they ask me most &mdash; with Korean names you can show at the counter, real prices and the tips locals actually use.</p>
                     <div class="about-misspark-links">
-                        <a class="btn btn-primary" href="/community/">Ask in the community</a>
-                        <a class="btn btn-outline" href="/community/#/guides">Read my guides</a>
+                        <a class="btn btn-primary" href="/">Ask in the community</a>
+                        <a class="btn btn-outline" href="/#/guides">Read my guides</a>
                     </div>
                 </div>
             </div>
@@ -485,7 +484,7 @@
 
     <footer id="site-footer" class="site-footer no-print">
         <div class="footer-inner">
-            <a href="/community/">Community</a>
+            <a href="/">Community</a>
             <a href="/about/">About</a>
             <a href="/contact/">Contact</a>
             <a href="/privacy-policy/">Privacy Policy</a>
@@ -500,10 +499,12 @@
         initAnalytics();
 
         // Miss Park portrait can be swapped from the admin (site_settings.hero.miss_park_image)
-        import('/assets/js/supabase-config.js')
-            .then(({ supabase }) => supabase.from('site_settings').select('value').eq('key', 'hero').single())
-            .then(({ data }) => {
-                const src = data && data.value && data.value.miss_park_image;
+        fetch('https://agkkvtfwqmzgbrqhvohs.supabase.co/rest/v1/site_settings?select=value&key=eq.hero&limit=1', {
+            headers: { apikey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFna2t2dGZ3cW16Z2JycWh2b2hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2MTU5MDIsImV4cCI6MjA4NjE5MTkwMn0.nZZ8Qrt0dU_v4CSeiVy4DM1IQLAEGBmKldtiotb6Oh8' },
+        })
+            .then((r) => r.json())
+            .then((rows) => {
+                const src = rows && rows[0] && rows[0].value && rows[0].value.miss_park_image;
                 const img = document.getElementById('miss-park-photo');
                 if (src && img) img.src = src;
             })

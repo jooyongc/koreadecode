@@ -1,7 +1,7 @@
 /**
  * Korea Decode — Community (Editorial + Q&A)
  *
- * Hash routes inside /community/:
+ * Hash routes on the home page (/):
  *   #/                 → All (Editor's Decode spotlight + feed)
  *   #/guides           → Editor's Guides grid (blog posts from Supabase)
  *   #/d/<board>        → one board's feed
@@ -25,6 +25,8 @@ const LS_COMMENTS = 'kd_community_comments';
 const LS_VOTES_DB = 'kd_community_votes_db';
 const LS_NAME = 'kd_community_name';
 const LS_REPORTS = 'kd_community_reports';
+const LS_CACHE = 'kd_community_cache';
+const LS_SPOTLIGHT = 'kd_community_spotlight';
 const FLAIRS = ['Question', 'Tip', 'Haul', 'Price Check'];
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=480&q=70';
 
@@ -201,9 +203,7 @@ const store = {
   /** Returns true if the item is now hidden (3+ reports). */
   async report(type, id) {
     if (this.mode === 'db') {
-      const supabase = await getSupabase();
-      const { data, error } = await supabase.rpc('community_report', { p_type: type, p_id: id });
-      if (error) throw error;
+      const data = await sbRpc('community_report', { p_type: type, p_id: id });
       if (data === true) {
         if (type === 'post') this.dbPosts = this.dbPosts.filter((p) => p.id !== id);
         else this.dbComments = this.dbComments.filter((c) => c.id !== id);
@@ -213,19 +213,29 @@ const store = {
     writeLS(LS_REPORTS, this.reports);
   },
 
+  /** Last good DB snapshot from this browser, so repeat visits render instantly. */
+  loadCache() {
+    const cache = readLS(LS_CACHE, null);
+    if (!cache || !Array.isArray(cache.posts)) return false;
+    this.dbPosts = cache.posts;
+    this.dbComments = cache.comments || [];
+    this.mode = 'db';
+    this.votes = readLS(LS_VOTES_DB, {});
+    return true;
+  },
+
   async load() {
     try {
-      const supabase = await getSupabase();
+      const cols = (c) => c.replace(/\s+/g, '');
       const [posts, comments] = await Promise.all([
-        supabase.from('community_posts').select(POST_COLS).order('created_at', { ascending: false }).limit(500),
-        supabase.from('community_comments').select(COMMENT_COLS).order('created_at', { ascending: true }).limit(5000),
+        sbGet(`community_posts?select=${cols(POST_COLS)}&order=created_at.desc&limit=300`),
+        sbGet(`community_comments?select=${cols(COMMENT_COLS)}&order=created_at.asc&limit=3000`),
       ]);
-      if (posts.error) throw posts.error;
-      if (comments.error) throw comments.error;
-      this.dbPosts = (posts.data || []).map(mapPost);
-      this.dbComments = (comments.data || []).map(mapComment);
+      this.dbPosts = (posts || []).map(mapPost);
+      this.dbComments = (comments || []).map(mapComment);
       this.mode = 'db';
       this.votes = readLS(LS_VOTES_DB, {});
+      writeLS(LS_CACHE, { at: Date.now(), posts: this.dbPosts, comments: this.dbComments });
     } catch (err) {
       console.warn('[Community] Using local mode:', err?.message || err);
       this.mode = 'local';
@@ -269,8 +279,13 @@ const store = {
 
     const item = this.item(type, id);
     if (item) item.votes = Math.max(0, item.votes + (on ? 1 : -1));
-    const supabase = await getSupabase();
-    const { data, error } = await supabase.rpc('community_vote', { p_type: type, p_id: id, p_delta: on ? 1 : -1 });
+    let data;
+    let error;
+    try {
+      data = await sbRpc('community_vote', { p_type: type, p_id: id, p_delta: on ? 1 : -1 });
+    } catch (err) {
+      error = err;
+    }
     if (error) {
       if (on) delete this.votes[key];
       else this.votes[key] = 1;
@@ -284,8 +299,7 @@ const store = {
 
   async addPost(f) {
     if (this.mode === 'db') {
-      const supabase = await getSupabase();
-      const { data, error } = await supabase.rpc('community_add_post', {
+      const data = await sbRpc('community_add_post', {
         p_board: f.board,
         p_author: f.author,
         p_flair: f.flair,
@@ -296,7 +310,6 @@ const store = {
         p_price_krw: f.spec?.priceKRW || null,
         p_local_tip: f.spec?.localTip || null,
       });
-      if (error) throw error;
       const post = mapPost(data);
       post.held = Boolean(data.hidden);
       if (!post.held) this.dbPosts.unshift(post);
@@ -321,14 +334,12 @@ const store = {
 
   async addComment(f) {
     if (this.mode === 'db') {
-      const supabase = await getSupabase();
-      const { data, error } = await supabase.rpc('community_add_comment', {
+      const data = await sbRpc('community_add_comment', {
         p_post: f.postId,
         p_parent: f.parentId,
         p_author: f.author,
         p_body: f.body,
       });
-      if (error) throw error;
       const comment = mapComment(data);
       comment.held = Boolean(data.hidden);
       if (!comment.held) this.dbComments.push(comment);
@@ -365,7 +376,8 @@ function validNickname(name) {
 /* ------------------------------------------------------------------ */
 
 const editorial = {
-  spotlight: SPOTLIGHT.map((s) => ({ ...s, href: '/community/#/guides' })),
+  spotlight: SPOTLIGHT.map((s) => ({ ...s, href: '/#/guides' })),
+  ready: false, // false = show skeletons instead of the fallback cards
   guides: null, // null = not loaded yet, [] = none / failed
   loading: false,
 };
@@ -402,45 +414,57 @@ function toEditorialCard(post, tag) {
   };
 }
 
-async function getSupabase() {
-  const mod = await import('./supabase-config.js');
-  return mod.supabase;
+/* Plain REST calls to Supabase (PostgREST). Avoids downloading supabase-js
+   from esm.sh before anything can render. The anon key is public by design
+   (same as assets/js/supabase-config.js); RLS and the community_* functions
+   decide what it may read and write. */
+const SB_URL = 'https://agkkvtfwqmzgbrqhvohs.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFna2t2dGZ3cW16Z2JycWh2b2hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2MTU5MDIsImV4cCI6MjA4NjE5MTkwMn0.nZZ8Qrt0dU_v4CSeiVy4DM1IQLAEGBmKldtiotb6Oh8';
+const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
+
+async function sbGet(path) {
+  const res = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: SB_HEADERS });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.message || `HTTP ${res.status}`);
+  return body;
 }
+
+async function sbRpc(name, args) {
+  const res = await fetch(`${SB_URL}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: { ...SB_HEADERS, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(body?.message || `HTTP ${res.status}`);
+  return body;
+}
+
+const BLOG_COLS = 'id,title,slug,category,image,content,created_at';
 
 async function loadSpotlight() {
   try {
-    const supabase = await getSupabase();
     const results = await Promise.all(SPOTLIGHT.map((s) =>
-      supabase
-        .from('posts')
-        .select('id, title, slug, category, image, content, created_at')
-        .eq('status', 'published')
-        .ilike('title', s.match)
-        .order('created_at', { ascending: false })
-        .limit(1)
+      sbGet(`posts?select=${BLOG_COLS}&status=eq.published&title=ilike.${encodeURIComponent(s.match.replace(/%/g, '*'))}&order=created_at.desc&limit=1`)
+        .catch(() => [])
     ));
     editorial.spotlight = SPOTLIGHT.map((s, i) => {
-      const row = results[i]?.data?.[0];
-      return row ? { ...s, ...toEditorialCard(row, s.tag) } : { ...s, href: '/community/#/guides' };
+      const row = results[i]?.[0];
+      return row ? { ...s, ...toEditorialCard(row, s.tag) } : { ...s, href: '/#/guides' };
     });
-    rerenderEditorial();
+    writeLS(LS_SPOTLIGHT, { at: Date.now(), cards: editorial.spotlight });
   } catch (err) {
     console.warn('[Community] Spotlight fallback:', err);
   }
+  editorial.ready = true;
+  rerenderEditorial();
 }
 
 async function loadGuides() {
   if (editorial.guides || editorial.loading) return;
   editorial.loading = true;
   try {
-    const supabase = await getSupabase();
-    const { data, error } = await supabase
-      .from('posts')
-      .select('id, title, slug, category, image, content, created_at')
-      .eq('status', 'published')
-      .order('created_at', { ascending: false })
-      .limit(12);
-    if (error) throw error;
+    const data = await sbGet(`posts?select=${BLOG_COLS}&status=eq.published&order=created_at.desc&limit=12`);
     editorial.guides = (data || []).map((p) => toEditorialCard(p));
   } catch (err) {
     console.warn('[Community] Guides fallback:', err);
@@ -479,8 +503,8 @@ function parseRoute() {
   return { view: 'feed', board: 'all', sort };
 }
 
-// On the home page the same cards link into /community/
-const LINK_BASE = window.location.pathname.startsWith('/community') ? '' : '/community/';
+// The community is the home page. From any other page, links go back to '/'.
+const LINK_BASE = (window.location.pathname === '/' || window.location.pathname === '/index.html') ? '' : '/';
 
 function go(href) {
   if (href.startsWith('#')) window.location.hash = href;
@@ -497,7 +521,7 @@ function postHash(id) {
 }
 
 function postShareUrl(id) {
-  return `${window.location.origin}/community/#/post/${encodeURIComponent(id)}`;
+  return `${window.location.origin}/#/post/${encodeURIComponent(id)}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -556,6 +580,20 @@ function votePill(type, item, extraClass = '') {
     <button type="button" class="cm-vote ${active ? 'active' : ''} ${extraClass}" data-action="vote" data-type="${type}" data-id="${esc(item.id)}" aria-pressed="${active}" aria-label="Upvote">
       <i class="ph-bold ph-arrow-fat-up"></i><span>${formatCount(store.score(type, item))}</span>
     </button>`;
+}
+
+function editorialSkeleton() {
+  return `
+    <div class="cm-ed-card cm-skeleton" aria-hidden="true">
+      <div class="cm-ed-img"></div>
+      <div class="cm-ed-body"><span class="cm-sk-line w40"></span><span class="cm-sk-line"></span><span class="cm-sk-line w70"></span></div>
+    </div>`;
+}
+
+function spotlightCards() {
+  return editorial.ready
+    ? editorial.spotlight.map(editorialCard).join('')
+    : SPOTLIGHT.map(editorialSkeleton).join('');
 }
 
 function editorialCard(card) {
@@ -691,7 +729,7 @@ function renderFeed(route) {
           <h2 id="cm-spot-title" class="cm-eyebrow">Editor's Decode</h2>
           <a href="#/guides" class="cm-more">All guides <i class="ph ph-arrow-right"></i></a>
         </div>
-        <div class="cm-spot-grid">${editorial.spotlight.map(editorialCard).join('')}</div>
+        <div class="cm-spot-grid">${spotlightCards()}</div>
       </section>`
     : '';
 
@@ -814,7 +852,7 @@ function renderPost(route) {
   const board = boardBySlug(post.board);
   const comments = store.comments(post.id);
   const tree = buildTree(comments);
-  const guide = relatedGuide(post.board);
+  const guide = editorial.ready ? relatedGuide(post.board) : null;
   document.title = `${post.title} | Korea Decode Community`;
 
   $('#cm-view').innerHTML = `
@@ -880,10 +918,6 @@ let lastRouteKey = '';
 
 function render() {
   if (!ui.ready) return;
-  if (ui.home) {
-    renderHome();
-    return;
-  }
   const route = parseRoute();
   renderNav(route);
   if (route.view !== 'post') document.title = 'Community — Ask Seoul Locals | Korea Decode';
@@ -1094,8 +1128,7 @@ function onClick(e) {
       copyText(postShareUrl(actionEl.dataset.id), 'Link copied');
       break;
     case 'open-create':
-      if (!$('#cm-modal')) go('/community/#/?ask=1');
-      else openCreate(actionEl.dataset.board);
+      openCreate(actionEl.dataset.board);
       break;
     case 'close-create':
       closeCreate();
@@ -1248,7 +1281,9 @@ function consumeHashParams() {
 
 export async function initCommunity() {
   if (!$('#cm-view')) return;
-  $('#cm-view').innerHTML = '<div class="cm-empty cm-empty-sm"><div class="spinner"></div></div>';
+  if (!ui.ready) {
+    $('#cm-view').innerHTML = `<div class="cm-list" aria-busy="true">${'<div class="cm-card cm-skeleton" aria-hidden="true"><div class="cm-card-main"><span class="cm-sk-line w40"></span><span class="cm-sk-line"></span><span class="cm-sk-line w70"></span></div></div>'.repeat(3)}</div>`;
+  }
 
   fillCreateForm();
 
@@ -1272,44 +1307,23 @@ export async function initCommunity() {
   document.addEventListener('keydown', onKeydown);
   window.addEventListener('hashchange', () => (ui.ready ? consumeHashParams() : null));
 
+  // Instant first paint from this browser's last snapshot, then refresh
+  const spot = readLS(LS_SPOTLIGHT, null);
+  if (spot && Array.isArray(spot.cards) && Date.now() - spot.at < 24 * 3600 * 1000) {
+    editorial.spotlight = spot.cards;
+    editorial.ready = true;
+  }
+  if (store.loadCache()) {
+    ui.ready = true;
+    consumeHashParams();
+  }
+  const snapshot = () => JSON.stringify([store.mode, store.dbPosts, store.dbComments]);
+  const before = ui.ready ? snapshot() : null;
   loadSpotlight();
   await store.load();
+  if (before && before === snapshot()) return; // nothing new: keep what's on screen
   ui.ready = true;
-
   consumeHashParams();
-}
-
-/* ------------------------------------------------------------------ */
-/* Home page entry (trending posts + Editor's Decode)                 */
-/* ------------------------------------------------------------------ */
-
-function renderHome() {
-  const feed = $('#home-trending');
-  if (feed) {
-    const posts = [...store.posts()].sort((a, b) => hotScore(b) - hotScore(a)).slice(0, 4);
-    feed.innerHTML = posts.length
-      ? posts.map(postCard).join('')
-      : '<div class="cm-empty cm-empty-sm"><p>No posts yet.</p></div>';
-  }
-  const spot = $('#home-spotlight');
-  if (spot) spot.innerHTML = editorial.spotlight.map(editorialCard).join('');
-}
-
-export async function initCommunityHome() {
-  ui.home = true;
-  document.addEventListener('click', onClick);
-  const form = $('#home-search-form');
-  if (form) {
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const q = form.q.value.trim();
-      go(q ? `/community/#/?q=${encodeURIComponent(q)}` : '/community/');
-    });
-  }
-  loadSpotlight();
-  await store.load();
-  ui.ready = true;
-  render();
 }
 
 // Exposed for console debugging / Phase 2 migration checks
