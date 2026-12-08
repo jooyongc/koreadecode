@@ -24,6 +24,7 @@ const LS_POSTS = 'kd_community_posts';
 const LS_COMMENTS = 'kd_community_comments';
 const LS_VOTES_DB = 'kd_community_votes_db';
 const LS_NAME = 'kd_community_name';
+const LS_REPORTS = 'kd_community_reports';
 const FLAIRS = ['Question', 'Tip', 'Haul', 'Price Check'];
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=480&q=70';
 
@@ -172,7 +173,7 @@ function mapComment(r) {
 
 function friendlyError(error) {
   const msg = String(error?.message || '');
-  if (/too many/i.test(msg)) return 'Too many posts in a short time. Please wait a moment.';
+  if (/too many/i.test(msg)) return 'Too many actions in a short time. Please wait a moment.';
   if (/not found/i.test(msg)) return 'That post is no longer available.';
   return 'Could not save. Please check your input and try again.';
 }
@@ -192,6 +193,25 @@ const store = {
   userComments: readLS(LS_COMMENTS, []),
   dbPosts: [],
   dbComments: [],
+  reports: readLS(LS_REPORTS, {}),
+
+  hasReported(type, id) {
+    return Boolean(this.reports[`${type}:${id}`]);
+  },
+  /** Returns true if the item is now hidden (3+ reports). */
+  async report(type, id) {
+    if (this.mode === 'db') {
+      const supabase = await getSupabase();
+      const { data, error } = await supabase.rpc('community_report', { p_type: type, p_id: id });
+      if (error) throw error;
+      if (data === true) {
+        if (type === 'post') this.dbPosts = this.dbPosts.filter((p) => p.id !== id);
+        else this.dbComments = this.dbComments.filter((c) => c.id !== id);
+      }
+    }
+    this.reports[`${type}:${id}`] = 1;
+    writeLS(LS_REPORTS, this.reports);
+  },
 
   async load() {
     try {
@@ -278,7 +298,8 @@ const store = {
       });
       if (error) throw error;
       const post = mapPost(data);
-      this.dbPosts.unshift(post);
+      post.held = Boolean(data.hidden);
+      if (!post.held) this.dbPosts.unshift(post);
       return post;
     }
     const post = {
@@ -309,7 +330,8 @@ const store = {
       });
       if (error) throw error;
       const comment = mapComment(data);
-      this.dbComments.push(comment);
+      comment.held = Boolean(data.hidden);
+      if (!comment.held) this.dbComments.push(comment);
       return comment;
     }
     const comment = {
@@ -512,6 +534,12 @@ function specBar(spec, compact = false) {
       ${price}
       ${tip}
     </div>`;
+}
+
+function reportButton(type, id) {
+  const done = store.hasReported(type, id);
+  return `<button type="button" class="cm-action cm-report" data-action="report" data-type="${type}" data-id="${esc(id)}" ${done ? 'disabled' : ''}>
+    <i class="ph ph-flag"></i> ${done ? 'Reported' : 'Report'}</button>`;
 }
 
 function votePill(type, item, extraClass = '') {
@@ -746,6 +774,7 @@ function commentNode(node, depth = 0) {
         <div class="cm-comment-actions">
           ${votePill('comment', node, 'cm-vote-sm')}
           <button type="button" class="cm-action" data-action="reply" data-id="${esc(node.id)}"><i class="ph ph-arrow-bend-up-left"></i> Reply</button>
+          ${reportButton('comment', node.id)}
         </div>
         ${ui.replyingTo === node.id ? replyForm(node.id) : ''}
         ${node.children.length ? `<div class="cm-children">${node.children.map((c) => commentNode(c, depth + 1)).join('')}</div>` : ''}
@@ -791,6 +820,7 @@ function renderPost(route) {
             ${votePill('post', post)}
             <span class="cm-action cm-action-static"><i class="ph ph-chat-circle"></i> ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}</span>
             <button type="button" class="cm-action" data-action="share" data-id="${esc(post.id)}"><i class="ph ph-share-network"></i> Share</button>
+            ${reportButton('post', post.id)}
           </div>
         </article>
 
@@ -951,10 +981,17 @@ async function submitCreate(e) {
     return;
   }
 
+  // Honeypot: real people never see this field; bots fill it. Pretend it worked.
+  if (form.website.value) {
+    closeCreate();
+    return;
+  }
+
   const submit = $('#cm-submit');
   submit.disabled = true;
+  let created;
   try {
-    await store.addPost({
+    created = await store.addPost({
       board: boardSlug,
       author: nickname,
       flair: FLAIRS.includes(flair) ? flair : 'Question',
@@ -970,6 +1007,11 @@ async function submitCreate(e) {
     submit.disabled = false;
   }
   setNickname(nickname);
+  if (created.held) {
+    closeCreate();
+    toast('Thanks! Your post is waiting for a quick review.');
+    return;
+  }
   ui.query = '';
   $('#cm-search').value = '';
   closeCreate();
@@ -1013,6 +1055,15 @@ function onClick(e) {
       pending
         .catch((err) => toast(friendlyError(err)))
         .finally(() => { actionEl.disabled = false; paint(); });
+      break;
+    }
+    case 'report': {
+      const { type, id } = actionEl.dataset;
+      if (!window.confirm(`Report this ${type} as spam or abuse?`)) break;
+      actionEl.disabled = true;
+      store.report(type, id)
+        .then(() => { toast('Reported. Thanks for keeping the board clean.'); render(); })
+        .catch((err) => { actionEl.disabled = false; toast(friendlyError(err)); });
       break;
     }
     case 'copy-ko':
@@ -1102,6 +1153,12 @@ async function onSubmit(e) {
     return;
   }
   setNickname(nickname);
+  if (comment.held) {
+    form.body.value = '';
+    button.disabled = false;
+    toast('Thanks! Your comment is waiting for a quick review.');
+    return;
+  }
   if (comment.parentId) ui.collapsed.delete(comment.parentId);
   ui.replyingTo = null;
   render();

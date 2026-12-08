@@ -913,3 +913,8 @@
 .cm-form-error { display: block; margin-bottom: var(--space-sm); }
 .cm-form-error:empty { display: none; }
 .cm-page button:disabled { opacity: 0.6; cursor: wait; }
+
+/* --- Anti-spam --- */
+.cm-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.cm-report { color: var(--text-muted); margin-left: auto; }
+.cm-comment-actions .cm-report { margin-left: 0; }

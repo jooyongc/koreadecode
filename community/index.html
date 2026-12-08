@@ -141,7 +141,12 @@
                     </div>
                 </div>
 
-                <p class="cm-form-note">No account needed. Posts are public — please don't share personal info.</p>
+                <!-- Honeypot: hidden from people, bots fill it -->
+                <div class="cm-hp" aria-hidden="true">
+                    <label for="cm-f-website">Website</label>
+                    <input type="text" id="cm-f-website" name="website" tabindex="-1" autocomplete="off">
+                </div>
+                <p class="cm-form-note">No account needed. Posts are public. Links and promotions are held for review — please don't share personal info.</p>
                 <span class="cm-field-error cm-form-error" data-error-for="form" role="alert"></span>
                 <button type="submit" class="cm-btn-ask cm-btn-block" id="cm-submit">Post to d/daiso</button>
             </form>

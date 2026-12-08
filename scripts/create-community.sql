@@ -7,7 +7,11 @@
 --   * Writes go only through 3 SECURITY DEFINER functions that validate
 --     input and rate-limit per IP: community_add_post, community_add_comment,
 --     community_vote.
---   * Moderation: set hidden = true in the Supabase dashboard.
+--   * Spam: posts/comments with links, phone numbers or spam keywords are
+--     saved with hidden = true (held for review). 3 reports from different
+--     IPs hide a post/comment automatically.
+--   * Moderation: hidden = true/false in the Supabase dashboard
+--     (filter by hidden = true to review held or reported items).
 --   * Badges: set author_role = 'editor' | 'local' (and author_note) in the
 --     dashboard. The functions always write 'member'.
 --
@@ -59,16 +63,26 @@ create table if not exists public.community_rate (
 );
 create index if not exists community_rate_idx on public.community_rate (ip_hash, action, created_at desc);
 
+-- One report per IP per target
+create table if not exists public.community_reports (
+  ip_hash text not null,
+  target_type text not null check (target_type in ('post', 'comment')),
+  target_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (ip_hash, target_type, target_id)
+);
+
 -- --- RLS: read visible rows only; no direct writes ---
 alter table public.community_posts enable row level security;
 alter table public.community_comments enable row level security;
 alter table public.community_rate enable row level security;
+alter table public.community_reports enable row level security;
 
 drop policy if exists "community_posts_read" on public.community_posts;
 create policy "community_posts_read" on public.community_posts for select using (hidden = false);
 drop policy if exists "community_comments_read" on public.community_comments;
 create policy "community_comments_read" on public.community_comments for select using (hidden = false);
--- community_rate: no policies → not readable or writable by anon
+-- community_rate / community_reports: no policies → not readable or writable by anon
 
 -- ip_hash must never be exposed to the public API
 revoke select on public.community_posts from anon, authenticated;
@@ -108,6 +122,23 @@ begin
   return h;
 end $$;
 
+-- Spam check: links, phone numbers, messenger handles, gambling/loan/adult keywords.
+-- Edit the keyword list here; matches are held (hidden = true), not rejected,
+-- so false positives can be released from the dashboard.
+create or replace function public.community_is_spam(p_text text)
+returns boolean language sql immutable as $$
+  select coalesce(p_text, '') ~* any (array[
+    'https?://', 'www\.',
+    '[a-z0-9-]+\.(com|net|org|kr|co|io|me|ly|xyz|shop|site|top|link|info|biz|club|online|store|vip|cc|to|gg)(/|\M)',
+    '(\+82|0)1[016789][ .-]?[0-9]{3,4}[ .-]?[0-9]{4}',
+    'telegram', '텔레그램', 'whats ?app', 'wechat', '위챗', 'line ?id', '카톡', '카카오톡', '오픈채팅', '오픈톡',
+    '바카라', '카지노', 'casino', '토토', '슬롯', 'slot ?game', 'betting', '베팅', '먹튀',
+    '대출', 'loan', '급전', '코인 ?리딩', 'crypto ?signal', 'forex', '부업', '재택 ?알바',
+    'viagra', '비아그라', '시알리스', 'escort', '출장 ?(안마|마사지)', '조건 ?만남', 'onlyfans', 'porn', '야동',
+    'dm ?me', 'click here', 'buy followers', '팔로워 ?구매'
+  ]);
+$$;
+
 -- --- Write functions (the only way to write) ---
 create or replace function public.community_add_post(
   p_board text, p_author text, p_flair text, p_title text, p_body text default '',
@@ -124,11 +155,12 @@ begin
     raise exception 'Price is required with a Korean name card.' using errcode = 'P0001';
   end if;
   insert into community_posts (board_slug, author_name, flair, title, body, thumbnail_url,
-    spec_korean_name, spec_price_krw, spec_local_tip, ip_hash)
+    spec_korean_name, spec_price_krw, spec_local_tip, ip_hash, hidden)
   values (p_board, btrim(p_author), coalesce(p_flair, 'Question'), btrim(p_title), coalesce(btrim(p_body), ''),
     nullif(btrim(p_thumbnail), ''), nullif(btrim(p_korean_name), ''),
     case when nullif(btrim(p_korean_name), '') is null then null else p_price_krw end,
-    case when nullif(btrim(p_korean_name), '') is null then null else nullif(btrim(p_local_tip), '') end, h)
+    case when nullif(btrim(p_korean_name), '') is null then null else nullif(btrim(p_local_tip), '') end, h,
+    community_is_spam(concat_ws(' ', p_author, p_title, p_body, p_korean_name, p_local_tip)))
   returning * into row;
   row.ip_hash := null;
   return row;
@@ -151,8 +183,9 @@ begin
   ) then
     raise exception 'Comment not found.' using errcode = 'P0001';
   end if;
-  insert into community_comments (post_id, parent_id, author_name, body, ip_hash)
-  values (p_post, p_parent, btrim(p_author), btrim(p_body), h)
+  insert into community_comments (post_id, parent_id, author_name, body, ip_hash, hidden)
+  values (p_post, p_parent, btrim(p_author), btrim(p_body), h,
+    community_is_spam(concat_ws(' ', p_author, p_body)))
   returning * into row;
   row.ip_hash := null;
   return row;
@@ -180,7 +213,33 @@ begin
   return n;
 end $$;
 
+-- Report a post/comment. 3 reports from different IPs hide it. Returns true if now hidden.
+create or replace function public.community_report(p_type text, p_id text)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare
+  h text;
+  n integer;
+begin
+  if p_type not in ('post', 'comment') then
+    raise exception 'Invalid report.' using errcode = 'P0001';
+  end if;
+  h := community_throttle('report', 20, interval '10 minutes');
+  insert into community_reports (ip_hash, target_type, target_id) values (h, p_type, p_id)
+    on conflict do nothing;
+  select count(*) into n from community_reports where target_type = p_type and target_id = p_id;
+  if n >= 3 then
+    if p_type = 'post' then
+      update community_posts set hidden = true where id = p_id;
+    else
+      update community_comments set hidden = true where id = p_id;
+    end if;
+    return true;
+  end if;
+  return false;
+end $$;
+
 revoke all on function public.community_throttle(text, integer, interval) from public, anon, authenticated;
 grant execute on function public.community_add_post(text, text, text, text, text, text, text, integer, text) to anon, authenticated;
 grant execute on function public.community_add_comment(text, text, text, text) to anon, authenticated;
 grant execute on function public.community_vote(text, text, integer) to anon, authenticated;
+grant execute on function public.community_report(text, text) to anon, authenticated;
