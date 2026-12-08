@@ -91,6 +91,18 @@
                         vtrSlot.hidden = false;
                     }
                 </script>
+                <!-- Viator banner for post pages: waits here, moved into the post's right column by community.js -->
+                <div class="cm-ad-park" id="cm-ad-park" aria-hidden="true">
+                    <div class="cm-ad cm-ad-post" id="cm-ad-post">
+                        <span class="cm-ad-label">Sponsored · Viator</span>
+                        <div class="cm-ad-body"></div>
+                    </div>
+                </div>
+                <script>
+                    if (window.matchMedia('(min-width: 1024px)').matches) {
+                        document.querySelector('#cm-ad-post .cm-ad-body').innerHTML = '<div data-id="viator-banner" data-partner-id="P00212050" data-url="https://www.viator.com/" data-banner-width="300" data-banner-height="250" data-banner-language="en" data-banner-selection="banner1" data-campaign="koreabylocal"></div>';
+                    }
+                </script>
                 <!-- defer: downloads without blocking, runs before DOMContentLoaded (on mobile it finds no banner and does nothing) -->
                 <script defer src="https://partners.vtrcdn.com/static/scripts/banners/banners.js"></script>
             </aside>
