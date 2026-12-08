@@ -8,6 +8,19 @@ export async function onRequest(context) {
     return Response.redirect(url.toString(), 301);
   }
 
+  // --- Removed sections (site slimmed to Home / Community / About) ---
+  // Blog posts (/blog/<slug>) stay; only the list page moved into the community.
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  if (path === '/blog' || path === '/blog.html') {
+    return Response.redirect(`${url.origin}/community/#/guides`, 301);
+  }
+  if (path === '/decode' || path.startsWith('/decode/')) {
+    return Response.redirect(`${url.origin}/community/`, 301);
+  }
+  if (path === '/travel-deals' || path.startsWith('/travel-deals/')) {
+    return Response.redirect(`${url.origin}/`, 301);
+  }
+
   // --- Handle legacy /post.html?id=xxx redirect ---
   if (url.pathname === '/post.html') {
     const postId = url.searchParams.get('id');

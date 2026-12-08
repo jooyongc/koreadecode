@@ -18,9 +18,7 @@ export async function onRequest(context) {
   // Google to a 308 redirect on every crawl.
   const staticPages = [
     { loc: '/', changefreq: 'daily', priority: '1.0' },
-    { loc: '/blog/', changefreq: 'daily', priority: '0.9' },
-    { loc: '/decode/', changefreq: 'weekly', priority: '0.8' },
-    { loc: '/travel-deals/', changefreq: 'weekly', priority: '0.7' },
+    { loc: '/community/', changefreq: 'daily', priority: '0.9' },
     { loc: '/about/', changefreq: 'monthly', priority: '0.6' },
     { loc: '/contact/', changefreq: 'monthly', priority: '0.5' },
     { loc: '/privacy-policy/', changefreq: 'yearly', priority: '0.3' },

@@ -47,17 +47,105 @@
             "url": "https://koreadecode.com/",
             "foundingDate": "2025",
             "description": "An independent English-language digital media brand dedicated to decoding South Korean culture for a global audience."
+        },
+        "about": {
+            "@type": "Person",
+            "@id": "https://koreadecode.com/#misspark",
+            "name": "Miss Park",
+            "jobTitle": "Tour guide, Korean language teacher and editor of Korea Decode",
+            "description": "Born in Korea. Works as a licensed tour guide and Korean language teacher, meeting travellers from around the world every week.",
+            "homeLocation": { "@type": "Place", "name": "Seoul, South Korea" },
+            "worksFor": { "@id": "https://koreadecode.com/#organization" }
         }
     }
     </script>
 
     <style>
+        .about-misspark {
+            padding: var(--space-3xl) 0;
+            border-bottom: 1px solid var(--border);
+        }
+        .about-misspark-grid {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: var(--space-3xl);
+            align-items: center;
+        }
+        .about-misspark-figure {
+            position: relative;
+            padding-top: 86px;
+            max-width: 300px;
+        }
+        .about-misspark-figure img {
+            display: block;
+            width: 100%;
+            height: auto;
+            animation: floaty 7s ease-in-out infinite;
+        }
+        .miss-park-bubble {
+            position: absolute;
+            top: 0;
+            left: -24px;
+            right: 8px;
+            z-index: 2;
+            margin: 0;
+            padding: 14px 20px 16px;
+            background: #f6f6ef;
+            color: #14140f;
+            border-radius: 20px;
+            font-family: var(--font-hand);
+            font-size: 1.5rem;
+            font-weight: 600;
+            line-height: 1.2;
+            text-align: center;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+        }
+        .miss-park-bubble strong { font-weight: 700; color: #d81b8c; }
+        .miss-park-bubble::after {
+            content: '';
+            position: absolute;
+            bottom: -14px;
+            right: 54px;
+            border-left: 14px solid transparent;
+            border-right: 6px solid transparent;
+            border-top: 16px solid #f6f6ef;
+        }
+        .about-eyebrow {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+            color: var(--accent);
+        }
+        .about-misspark-copy h1 {
+            font-family: var(--font-body);
+            text-transform: none;
+            font-size: clamp(2.2rem, 5vw, 3.4rem);
+            line-height: 1.05;
+            margin: var(--space-sm) 0 var(--space-md);
+        }
+        .about-misspark-role {
+            font-weight: 600;
+            color: var(--text-primary);
+            margin-bottom: var(--space-md);
+        }
+        .about-misspark-copy p { font-size: 1.02rem; line-height: 1.8; }
+        .about-misspark-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--space-sm);
+            margin-top: var(--space-lg);
+        }
+        @media (max-width: 768px) {
+            .about-misspark-grid { grid-template-columns: 1fr; gap: var(--space-xl); }
+            .about-misspark-figure { max-width: 240px; margin: 0 auto; }
+        }
         .hero-about {
             padding: var(--space-3xl) 0;
             text-align: center;
             border-bottom: 1px solid var(--border);
         }
-        .hero-about h1 {
+        .hero-about h2 {
             margin-bottom: var(--space-lg);
         }
         .hero-about p {
@@ -212,21 +300,47 @@
         <div class="header-inner">
             <a href="/" class="site-logo">Korea <span class="logo-accent">Decode</span></a>
             <nav class="site-nav">
-                <a href="/blog/?category=Book">Book</a>
-                <a href="/blog/?category=Plan">Plan</a>
-                <a href="/blog/?category=Shop">Shop</a>
-                <a href="/blog/?category=Food">Food</a>
-                <a href="/decode/">Decode</a>
+                <a href="/">Home</a>
+                <a href="/community/">Community</a>
                 <a href="/about/">About</a>
             </nav>
         </div>
     </header>
 
     <main class="page-content">
+        <!-- Meet Miss Park (moved from the home page) -->
+        <section class="about-misspark">
+            <div class="container about-misspark-grid">
+                <div class="about-misspark-figure">
+                    <p class="miss-park-bubble">
+                        Hello! Welcome to Korea.<br>
+                        I&rsquo;m <strong>Miss Park</strong>.
+                    </p>
+                    <img id="miss-park-photo"
+                         class="miss-park-photo"
+                         src="/assets/img/miss-park.webp"
+                         alt="Miss Park, the Seoul-based writer behind Korea Decode"
+                         width="620" height="867"
+                         loading="eager"
+                         onerror="this.onerror=null;this.src='/assets/img/miss-park.svg';">
+                </div>
+                <div class="about-misspark-copy">
+                    <span class="about-eyebrow">Meet the editor</span>
+                    <h1>Hi, I&rsquo;m <span class="accent">Miss Park</span>.</h1>
+                    <p class="about-misspark-role">Tour guide, Korean language teacher and editor of Korea Decode</p>
+                    <p>Born in Korea. I work as a licensed tour guide and Korean language teacher, meeting travellers from around the world every week. Korea Decode is where I answer the questions they ask me most &mdash; with Korean names you can show at the counter, real prices and the tips locals actually use.</p>
+                    <div class="about-misspark-links">
+                        <a class="btn btn-primary" href="/community/">Ask in the community</a>
+                        <a class="btn btn-outline" href="/community/#/guides">Read my guides</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- Hero -->
         <section class="hero-about">
             <div class="container">
-                <h1>About <span class="accent">Korea Decode</span></h1>
+                <h2>About <span class="accent">Korea Decode</span></h2>
                 <p>We are an independent, AI-powered English-language media brand dedicated to making South Korean culture accessible, understandable, and irresistible to a global audience.</p>
             </div>
         </section>
@@ -371,9 +485,7 @@
 
     <footer id="site-footer" class="site-footer no-print">
         <div class="footer-inner">
-            <a href="/blog/">All Guides</a>
-            <a href="/decode/">Decode This</a>
-            <a href="/travel-deals/">Travel Deals</a>
+            <a href="/community/">Community</a>
             <a href="/about/">About</a>
             <a href="/contact/">Contact</a>
             <a href="/privacy-policy/">Privacy Policy</a>
@@ -386,6 +498,16 @@
         import { initAnalytics } from '/assets/js/analytics.js';
         initPage();
         initAnalytics();
+
+        // Miss Park portrait can be swapped from the admin (site_settings.hero.miss_park_image)
+        import('/assets/js/supabase-config.js')
+            .then(({ supabase }) => supabase.from('site_settings').select('value').eq('key', 'hero').single())
+            .then(({ data }) => {
+                const src = data && data.value && data.value.miss_park_image;
+                const img = document.getElementById('miss-park-photo');
+                if (src && img) img.src = src;
+            })
+            .catch(() => {});
     </script>
 </body>
 </html>
