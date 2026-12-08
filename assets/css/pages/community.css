@@ -918,3 +918,21 @@
 .cm-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .cm-report { color: var(--text-muted); margin-left: auto; }
 .cm-comment-actions .cm-report { margin-left: 0; }
+
+/* --- Board groups in the sidebar --- */
+.cm-side-group {
+  display: block;
+  padding: var(--space-md) 12px 4px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+@media (min-width: 1024px) {
+  .cm-sidebar {
+    max-height: calc(100vh - var(--header-height) - 2 * var(--space-lg));
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}

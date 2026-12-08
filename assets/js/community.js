@@ -15,7 +15,7 @@
  */
 
 import {
-  BOARDS, AUTHORS, SPOTLIGHT, SEED_POSTS, SEED_COMMENTS,
+  BOARDS, BOARD_GROUPS, AUTHORS, SPOTLIGHT, SEED_POSTS, SEED_COMMENTS,
   BOARD_RELATED_GUIDE, KRW_PER_USD,
 } from './community-data.js';
 
@@ -579,7 +579,7 @@ function navItems() {
   return [
     { key: 'all', label: 'All', emoji: '🔥' },
     { key: 'guides', label: "Editor's Guides", emoji: '📰' },
-    ...BOARDS.map((b) => ({ key: b.slug, label: b.name, emoji: b.emoji, members: b.members })),
+    ...BOARDS.map((b) => ({ key: b.slug, label: b.name, emoji: b.emoji, members: b.members, group: b.group })),
   ];
 }
 
@@ -587,12 +587,21 @@ function renderNav(route) {
   const current = route.view === 'post' ? store.post(route.postId)?.board : route.board;
   const items = navItems();
 
-  $('#cm-sidebar-list').innerHTML = items.map((it) => `
+  let lastGroup = null;
+  $('#cm-sidebar-list').innerHTML = items.map((it) => {
+    let heading = '';
+    if (it.group && it.group !== lastGroup) {
+      lastGroup = it.group;
+      const g = BOARD_GROUPS.find((x) => x.key === it.group);
+      heading = `<span class="cm-side-group">${esc(g ? g.label : '')}</span>`;
+    }
+    return `${heading}
     <a href="${boardHash(it.key)}" class="cm-side-item ${current === it.key ? 'active' : ''}" ${current === it.key ? 'aria-current="page"' : ''}>
       <span class="cm-side-emoji" aria-hidden="true">${it.emoji}</span>
       <span class="cm-side-label">${esc(it.label)}</span>
       ${it.members ? `<span class="cm-side-members">${formatCount(it.members)}</span>` : ''}
-    </a>`).join('');
+    </a>`;
+  }).join('');
 
   $('#cm-pills').innerHTML = items.map((it) => `
     <a href="${boardHash(it.key)}" class="cm-pill ${current === it.key ? 'active' : ''}" ${current === it.key ? 'aria-current="page"' : ''}>
@@ -665,7 +674,7 @@ function renderFeed(route) {
         <div>
           <h1>${esc(board.name)}</h1>
           <p>${esc(board.description)}</p>
-          <span class="cm-board-members">${board.members.toLocaleString('en-US')} members</span>
+          ${board.members ? `<span class="cm-board-members">${board.members.toLocaleString('en-US')} members</span>` : ''}
         </div>
       </section>`
     : `<section class="cm-board-head cm-board-head-all">
@@ -851,7 +860,7 @@ function renderPost(route) {
           <span class="cm-eyebrow">About ${esc(board.name)}</span>
           <div class="cm-side-card-head"><span class="cm-board-emoji" aria-hidden="true">${board.emoji}</span><strong>${esc(board.name)}</strong></div>
           <p>${esc(board.description)}</p>
-          <span class="cm-board-members">${board.members.toLocaleString('en-US')} members</span>
+          ${board.members ? `<span class="cm-board-members">${board.members.toLocaleString('en-US')} members</span>` : ''}
           <button type="button" class="cm-btn-ask cm-btn-block" data-action="open-create" data-board="${esc(board.slug)}">+ Ask in ${esc(board.name)}</button>
         </div>` : ''}
         ${guide ? `
@@ -1196,7 +1205,10 @@ function onKeydown(e) {
 
 function fillCreateForm() {
   const form = $('#cm-create-form');
-  form.board.innerHTML = BOARDS.map((b) => `<option value="${b.slug}">${b.emoji} ${esc(b.name)}</option>`).join('');
+  form.board.innerHTML = BOARD_GROUPS.map((g) => `
+    <optgroup label="${esc(g.label)}">
+      ${BOARDS.filter((b) => b.group === g.key).map((b) => `<option value="${b.slug}">${b.emoji} ${esc(b.name)}</option>`).join('')}
+    </optgroup>`).join('');
   $('#cm-flair-chips').innerHTML = FLAIRS.map((f, i) => `
     <button type="button" class="cm-chip ${i === 0 ? 'active' : ''}" role="radio" aria-checked="${i === 0}" data-action="flair" data-value="${f}">${f}</button>`).join('');
   form.addEventListener('reset', () => {

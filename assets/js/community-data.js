@@ -12,23 +12,61 @@ const img = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=48
 /** Fixed rate used for the "≈ $" price hint. Labelled approx. in the UI. */
 export const KRW_PER_USD = 1335;
 
+/** Board groups, in display order (select optgroups + sidebar headings). */
+export const BOARD_GROUPS = [
+  { key: 'shop', label: 'Shopping & Beauty' },
+  { key: 'move', label: 'Getting Around' },
+  { key: 'place', label: 'Places' },
+  { key: 'live', label: 'Living in Korea' },
+  { key: 'culture', label: 'K-Culture' },
+];
+
+// members: only for the original seed boards; new boards show no count
 export const BOARDS = [
-  { slug: 'daiso', name: 'd/daiso', emoji: '🛒', members: 18400,
+  // Shopping & Beauty
+  { slug: 'daiso', group: 'shop', name: 'd/daiso', emoji: '🛒', members: 18400,
     description: '₩1,000–₩5,000 finds, hotel-room hacks and what to skip at Daiso.' },
-  { slug: 'oliveyoung', name: 'd/oliveyoung', emoji: '🧴', members: 32100,
+  { slug: 'oliveyoung', group: 'shop', name: 'd/oliveyoung', emoji: '🧴', members: 32100,
     description: 'Hauls, dupes, tax-refund tips and what locals actually repurchase.' },
-  { slug: 'pharmacy', name: 'd/pharmacy', emoji: '💊', members: 12900,
-    description: 'Korean names for common meds, what to say at the 약국, and when to see a doctor.' },
-  { slug: 'myeongdong', name: 'd/myeongdong', emoji: '🏮', members: 15200,
+  { slug: 'skinclinic', group: 'shop', name: 'd/skinclinic', emoji: '✨',
+    description: 'Dermatology and skin clinics: what to book, fair prices, English-friendly clinics and aftercare.' },
+  // Getting Around
+  { slug: 'ktx', group: 'move', name: 'd/ktx', emoji: '🚄',
+    description: 'KTX & SRT: booking on Korail, Korail Pass, which station, seats and luggage.' },
+  { slug: 'subway', group: 'move', name: 'd/subway', emoji: '🚇',
+    description: 'Subway, buses, T-money, airport rail and late-night taxis (Kakao T).' },
+  // Places
+  { slug: 'myeongdong', group: 'place', name: 'd/myeongdong', emoji: '🏮', members: 15200,
     description: 'Street food prices, money exchange and not getting overcharged.' },
-  { slug: 'livingalone', name: 'd/livingalone', emoji: '🏠', members: 9800,
+  { slug: 'busan', group: 'place', name: 'd/busan', emoji: '🌊',
+    description: 'Haeundae, Gamcheon, seafood markets, day trips and getting there from Seoul.' },
+  { slug: 'jeju', group: 'place', name: 'd/jeju', emoji: '🍊',
+    description: 'Flights, car rental vs bus, Hallasan, beaches and where to stay on the island.' },
+  { slug: 'jeonju', group: 'place', name: 'd/jeonju', emoji: '🏯',
+    description: 'Hanok Village, bibimbap at the source, hanbok rental and a weekend from Seoul.' },
+  // Living in Korea
+  { slug: 'pharmacy', group: 'live', name: 'd/pharmacy', emoji: '💊', members: 12900,
+    description: 'Korean names for common meds, what to say at the 약국, and when to see a doctor.' },
+  { slug: 'money', group: 'live', name: 'd/money', emoji: '💳',
+    description: 'Exchange rates, foreign cards, WOWPASS, ATMs and tax refunds.' },
+  { slug: 'esim', group: 'live', name: 'd/esim', emoji: '📱',
+    description: 'eSIM and SIM cards, plus the apps you need: Naver Map, Kakao T, Papago, Baemin.' },
+  { slug: 'livingalone', group: 'live', name: 'd/livingalone', emoji: '🏠', members: 9800,
     description: 'Trash rules, 원룸 life, utilities and daily admin for long stays.' },
-  { slug: 'studyinkorea', name: 'd/studyinkorea', emoji: '🎓', members: 6300,
+  { slug: 'studyinkorea', group: 'live', name: 'd/studyinkorea', emoji: '🎓', members: 6300,
     description: 'Language schools, D-2/D-4 visas, dorms and campus life.' },
+  // K-Culture
+  { slug: 'kpop', group: 'culture', name: 'd/kpop', emoji: '🎤',
+    description: 'Concert ticketing, fan cafés, album shops, pop-ups and filming spots.' },
 ];
 
 /** Which editorial guide to suggest next to a board's posts. */
 export const BOARD_RELATED_GUIDE = {
+  ktx: 'jeonju',
+  jeonju: 'jeonju',
+  busan: 'jeonju',
+  jeju: 'jeonju',
+  kpop: 'bts',
   daiso: 'myeongdong',
   oliveyoung: 'myeongdong',
   pharmacy: 'myeongdong',
