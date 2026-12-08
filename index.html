@@ -82,6 +82,17 @@
                     <span class="cm-ad-label">Sponsored · Viator</span>
                     <div class="cm-ad-body"></div>
                 </div>
+                <script>
+                    // Desktop only: put the Viator 300×250 banner in the sidebar while the
+                    // page is still being parsed, so banners.js (deferred, right below) finds it.
+                    if (window.matchMedia('(min-width: 1024px)').matches) {
+                        var vtrSlot = document.getElementById('cm-ad-side');
+                        vtrSlot.querySelector('.cm-ad-body').innerHTML = '<div data-id="viator-banner" data-partner-id="P00212050" data-url="https://www.viator.com/" data-banner-width="300" data-banner-height="250" data-banner-language="en" data-banner-selection="banner3" data-campaign="koreabylocal"></div>';
+                        vtrSlot.hidden = false;
+                    }
+                </script>
+                <!-- defer: downloads without blocking, runs before DOMContentLoaded (on mobile it finds no banner and does nothing) -->
+                <script defer src="https://partners.vtrcdn.com/static/scripts/banners/banners.js"></script>
             </aside>
 
             <div class="cm-main">

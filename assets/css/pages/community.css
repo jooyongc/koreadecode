@@ -973,4 +973,3 @@
   overflow: hidden;
 }
 .cm-ad-bottom .cm-ad-body { min-height: 120px; }
-@media (min-width: 1024px) { .cm-ad-bottom { display: none !important; } }
