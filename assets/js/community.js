@@ -365,7 +365,7 @@ function validNickname(name) {
 /* ------------------------------------------------------------------ */
 
 const editorial = {
-  spotlight: SPOTLIGHT.map((s) => ({ ...s, href: '/blog/' })),
+  spotlight: SPOTLIGHT.map((s) => ({ ...s, href: '/community/#/guides' })),
   guides: null, // null = not loaded yet, [] = none / failed
   loading: false,
 };
@@ -421,7 +421,7 @@ async function loadSpotlight() {
     ));
     editorial.spotlight = SPOTLIGHT.map((s, i) => {
       const row = results[i]?.data?.[0];
-      return row ? { ...s, ...toEditorialCard(row, s.tag) } : { ...s, href: '/blog/' };
+      return row ? { ...s, ...toEditorialCard(row, s.tag) } : { ...s, href: '/community/#/guides' };
     });
     rerenderEditorial();
   } catch (err) {
@@ -479,17 +479,25 @@ function parseRoute() {
   return { view: 'feed', board: 'all', sort };
 }
 
+// On the home page the same cards link into /community/
+const LINK_BASE = window.location.pathname.startsWith('/community') ? '' : '/community/';
+
+function go(href) {
+  if (href.startsWith('#')) window.location.hash = href;
+  else window.location.href = href;
+}
+
 function boardHash(board, sort = 'trending') {
   const base = board === 'all' ? '#/' : board === 'guides' ? '#/guides' : `#/d/${board}`;
-  return sort === 'latest' ? `${base}?sort=latest` : base;
+  return LINK_BASE + (sort === 'latest' ? `${base}?sort=latest` : base);
 }
 
 function postHash(id) {
-  return `#/post/${encodeURIComponent(id)}`;
+  return `${LINK_BASE}#/post/${encodeURIComponent(id)}`;
 }
 
 function postShareUrl(id) {
-  return `${window.location.origin}/community/${postHash(id)}`;
+  return `${window.location.origin}/community/#/post/${encodeURIComponent(id)}`;
 }
 
 /* ------------------------------------------------------------------ */
@@ -863,6 +871,10 @@ let lastRouteKey = '';
 
 function render() {
   if (!ui.ready) return;
+  if (ui.home) {
+    renderHome();
+    return;
+  }
   const route = parseRoute();
   renderNav(route);
   if (route.view !== 'post') document.title = 'Community — Ask Seoul Locals | Korea Decode';
@@ -1035,7 +1047,7 @@ function onClick(e) {
   if (action === 'open-post') {
     if (e.target.closest('a, button, textarea, input')) return;
     if (window.getSelection()?.toString()) return;
-    window.location.hash = postHash(actionEl.dataset.id);
+    go(postHash(actionEl.dataset.id));
     return;
   }
 
@@ -1073,7 +1085,8 @@ function onClick(e) {
       copyText(postShareUrl(actionEl.dataset.id), 'Link copied');
       break;
     case 'open-create':
-      openCreate(actionEl.dataset.board);
+      if (!$('#cm-modal')) go('/community/#/?ask=1');
+      else openCreate(actionEl.dataset.board);
       break;
     case 'close-create':
       closeCreate();
@@ -1200,6 +1213,27 @@ function fillCreateForm() {
   form.addEventListener('change', updateCreateUI);
 }
 
+/** Links from the home page: #/?q=<search> and #/?ask=1 (run on load and on hash changes) */
+function consumeHashParams() {
+  const [hashPath, hashQs] = window.location.hash.replace(/^#/, '').split('?');
+  const params = new URLSearchParams(hashQs || '');
+  const q = params.get('q');
+  const ask = params.get('ask') === '1';
+  if (q || ask) {
+    params.delete('q');
+    params.delete('ask');
+    const rest = params.toString();
+    history.replaceState(null, '', `#${hashPath || '/'}${rest ? `?${rest}` : ''}`);
+  }
+  if (q) {
+    ui.query = q;
+    const search = $('#cm-search');
+    if (search) search.value = q;
+  }
+  render();
+  if (ask) openCreate();
+}
+
 export async function initCommunity() {
   if (!$('#cm-view')) return;
   $('#cm-view').innerHTML = '<div class="cm-empty cm-empty-sm"><div class="spinner"></div></div>';
@@ -1224,8 +1258,42 @@ export async function initCommunity() {
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('keydown', onKeydown);
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', () => (ui.ready ? consumeHashParams() : null));
 
+  loadSpotlight();
+  await store.load();
+  ui.ready = true;
+
+  consumeHashParams();
+}
+
+/* ------------------------------------------------------------------ */
+/* Home page entry (trending posts + Editor's Decode)                 */
+/* ------------------------------------------------------------------ */
+
+function renderHome() {
+  const feed = $('#home-trending');
+  if (feed) {
+    const posts = [...store.posts()].sort((a, b) => hotScore(b) - hotScore(a)).slice(0, 4);
+    feed.innerHTML = posts.length
+      ? posts.map(postCard).join('')
+      : '<div class="cm-empty cm-empty-sm"><p>No posts yet.</p></div>';
+  }
+  const spot = $('#home-spotlight');
+  if (spot) spot.innerHTML = editorial.spotlight.map(editorialCard).join('');
+}
+
+export async function initCommunityHome() {
+  ui.home = true;
+  document.addEventListener('click', onClick);
+  const form = $('#home-search-form');
+  if (form) {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = form.q.value.trim();
+      go(q ? `/community/#/?q=${encodeURIComponent(q)}` : '/community/');
+    });
+  }
   loadSpotlight();
   await store.load();
   ui.ready = true;

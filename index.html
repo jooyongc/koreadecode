@@ -5,23 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!-- SEO -->
-    <title>Korea Decode | Korea Travel Guides by Miss Park | Book, Plan, Shop &amp; Food</title>
-    <meta name="description" content="Korea Decode is a practical English guide to Korea, written by Miss Park, who actually lives here. Book tours and tickets, plan your trip, shop K-Beauty, and eat like a local, with real prices, addresses, and honest picks.">
-    <meta name="keywords" content="Korea travel guide, Seoul itinerary, Korea tours booking, K-Beauty shopping guide, Korean food guide, what to eat in Seoul, Korea trip planning">
+    <title>Korea Decode | Ask Seoul Locals — Korea Travel Q&amp;A by Miss Park</title>
+    <meta name="description" content="Korea Decode is a practical English community for Korea: ask about Daiso, Olive Young, pharmacies, Myeongdong and daily life, and get answers from verified Seoul locals and editor Miss Park.">
     <link rel="canonical" href="https://koreadecode.com/">
 
     <!-- Open Graph -->
     <meta property="og:locale" content="en_US">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Korea Decode | Book, Plan, Shop &amp; Food in Korea">
-    <meta property="og:description" content="Practical Korea guides from someone who lives here. Book, Plan, Shop, Food. Real prices, real addresses, no fluff.">
+    <meta property="og:title" content="Korea Decode | Ask Seoul. Locals answer.">
+    <meta property="og:description" content="Practical Korea questions answered by verified Seoul locals. Korean names, real prices in KRW &amp; USD, local tips.">
     <meta property="og:url" content="https://koreadecode.com/">
     <meta property="og:site_name" content="Korea Decode">
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Korea Decode | Book, Plan, Shop &amp; Food in Korea">
-    <meta name="twitter:description" content="Practical Korea guides from someone who lives here. Book, Plan, Shop, Food. Real prices, real addresses, no fluff.">
+    <meta name="twitter:title" content="Korea Decode | Ask Seoul. Locals answer.">
+    <meta name="twitter:description" content="Practical Korea questions answered by verified Seoul locals. Korean names, real prices, local tips.">
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,6 +34,7 @@
     <link rel="stylesheet" href="/assets/css/global.css">
     <link rel="stylesheet" href="/assets/css/layout.css">
     <link rel="stylesheet" href="/assets/css/components.css">
+    <link rel="stylesheet" href="/assets/css/pages/community.css">
     <link rel="stylesheet" href="/assets/css/pages/home.css">
 
     <!-- JSON-LD Structured Data -->
@@ -47,7 +47,7 @@
                 "@id": "https://koreadecode.com/#website",
                 "url": "https://koreadecode.com/",
                 "name": "Korea Decode",
-                "description": "A practical English guide to Korea travel: book, plan, shop, and eat, written by someone who lives in Seoul.",
+                "description": "A practical English community for Korea: questions about shopping, pharmacies, food and daily life, answered by Seoul locals.",
                 "publisher": { "@id": "https://koreadecode.com/#organization" },
                 "inLanguage": "en-US"
             },
@@ -56,18 +56,9 @@
                 "@id": "https://koreadecode.com/#organization",
                 "name": "Korea Decode",
                 "url": "https://koreadecode.com/",
-                "description": "Korea Decode is an English-language guide to travelling, shopping, and eating in South Korea, written from Seoul.",
+                "description": "Korea Decode is an English-language guide and community for travelling, shopping, and living in South Korea, run from Seoul.",
                 "foundingDate": "2026",
                 "sameAs": []
-            },
-            {
-                "@type": "Person",
-                "@id": "https://koreadecode.com/#misspark",
-                "name": "Miss Park",
-                "jobTitle": "Tour guide, Korean language teacher and editor of Korea Decode",
-                "description": "Born in Korea. Works as a licensed tour guide and Korean language teacher, meeting travellers from around the world every week.",
-                "homeLocation": { "@type": "Place", "name": "Seoul, South Korea" },
-                "worksFor": { "@id": "https://koreadecode.com/#organization" }
             }
         ]
     }
@@ -77,214 +68,79 @@
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6660181512354238"
      crossorigin="anonymous"></script>
 </head>
-<body>
+<body class="cm-page home-page">
 
-    <!-- ========== HEADER ========== -->
     <header id="site-header" class="site-header no-print">
         <div class="header-inner">
             <a href="/" class="site-logo">Korea <span class="logo-accent">Decode</span></a>
             <nav class="site-nav">
-                <a href="/blog/?category=Book">Book</a>
-                <a href="/blog/?category=Plan">Plan</a>
-                <a href="/blog/?category=Shop">Shop</a>
-                <a href="/blog/?category=Food">Food</a>
-                <a href="/decode/">Decode</a>
+                <a href="/">Home</a>
+                <a href="/community/">Community</a>
                 <a href="/about/">About</a>
             </nav>
         </div>
     </header>
 
-    <!-- ========== MAIN CONTENT ========== -->
     <main class="page-content">
 
-        <!-- ===== BRAND STRIP ===== -->
-        <div class="brand-strip no-print" aria-hidden="true">
-            <div class="brand-strip-track">
-                <span>Book <em>&bull;</em> Plan <em>&bull;</em> Shop <em>&bull;</em> Food <em>&bull;</em> Seoul <em>&bull;</em> Busan <em>&bull;</em> Jeju <em>&bull;</em> Gyeongju <em>&bull;</em> Written in Korea <em>&bull;</em>&nbsp;</span>
-                <span>Book <em>&bull;</em> Plan <em>&bull;</em> Shop <em>&bull;</em> Food <em>&bull;</em> Seoul <em>&bull;</em> Busan <em>&bull;</em> Jeju <em>&bull;</em> Gyeongju <em>&bull;</em> Written in Korea <em>&bull;</em>&nbsp;</span>
+        <!-- Hero -->
+        <section class="home-hero">
+            <div class="home-glow" aria-hidden="true"></div>
+            <div class="container home-hero-inner">
+                <span class="cm-eyebrow">Korea Decode · Written in Seoul</span>
+                <h1 class="home-title">Ask Seoul.<br><span class="accent">Locals answer.</span></h1>
+                <p class="home-lede">Practical questions about shopping, pharmacies, food and daily life in Korea, answered by verified Seoul locals. With Korean names to show at the counter and real prices in KRW &amp; USD.</p>
+
+                <form class="home-search" id="home-search-form" role="search">
+                    <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
+                    <label class="sr-only" for="home-q">Search the community</label>
+                    <input type="search" id="home-q" name="q" placeholder="Search Daiso, Olive Young, pharmacy meds..." autocomplete="off" maxlength="120">
+                    <button type="submit" class="cm-btn-primary">Search</button>
+                </form>
+
+                <div class="home-ctas">
+                    <a class="cm-btn-ask" href="/community/#/?ask=1">+ Ask / Share</a>
+                    <a class="home-btn-outline" href="/community/">Explore the community <i class="ph ph-arrow-right"></i></a>
+                </div>
             </div>
+        </section>
+
+        <div class="container home-sections">
+
+            <!-- Trending in the community -->
+            <section class="home-section" aria-labelledby="home-trending-title">
+                <div class="cm-section-head">
+                    <h2 id="home-trending-title" class="cm-eyebrow">Trending in the community</h2>
+                    <a href="/community/" class="cm-more">See all <i class="ph ph-arrow-right"></i></a>
+                </div>
+                <div class="cm-list" id="home-trending">
+                    <div class="cm-empty cm-empty-sm"><div class="spinner"></div></div>
+                </div>
+            </section>
+
+            <!-- Editor's Decode -->
+            <section class="home-section" aria-labelledby="home-spot-title">
+                <div class="cm-section-head">
+                    <h2 id="home-spot-title" class="cm-eyebrow">Editor's Decode</h2>
+                    <a href="/community/#/guides" class="cm-more">All guides <i class="ph ph-arrow-right"></i></a>
+                </div>
+                <div class="cm-spot-grid" id="home-spotlight"></div>
+            </section>
+
+            <!-- Meet the editor -->
+            <a class="home-editor" href="/about/">
+                <img src="/assets/img/miss-park-avatar.webp" alt="" width="56" height="56" loading="lazy" onerror="this.remove()">
+                <span><strong>Hosted by Miss Park</strong> — tour guide &amp; Korean teacher in Seoul. Meet the editor <i class="ph ph-arrow-right"></i></span>
+            </a>
+
         </div>
-
-        <!-- ===== HERO — cinematic split ===== -->
-        <section class="hero">
-            <div class="hero-glow hero-glow--neon"></div>
-            <div class="hero-glow hero-glow--pink"></div>
-            <div class="hero-glow hero-glow--orange"></div>
-
-            <div class="container hero-grid">
-
-                <!-- Left: type -->
-                <div class="hero-copy slide-in-left">
-                    <h1 class="hero-title" id="hero-title">
-                        <span class="line word-decode">DECODE</span>
-                        <span class="line word-korea">Korea<span class="dot">.</span></span>
-                    </h1>
-
-
-                    <p class="hero-tagline">
-                        <strong>Korea travel, from your first plan to your flight home.</strong>
-                        <span>Find what you need, sort it in minutes, and get back to enjoying Korea.</span>
-                    </p>
-
-                    <nav class="hero-cats" aria-label="Browse by category">
-                        <a class="hero-cat" data-cat="Book" href="/blog/?category=Book">BOOK</a>
-                        <a class="hero-cat" data-cat="Plan" href="/blog/?category=Plan">PLAN</a>
-                        <a class="hero-cat" data-cat="Shop" href="/blog/?category=Shop">SHOP</a>
-                        <a class="hero-cat" data-cat="Food" href="/blog/?category=Food">FOOD</a>
-                    </nav>
-
-                    <div class="hero-trust">
-                        <span><strong>Written in Seoul</strong></span>
-                        <span class="dot-sep"></span>
-                        <span><strong>Prices in KRW &amp; USD</strong></span>
-                        <span class="dot-sep"></span>
-                        <span><strong>Updated 2026</strong></span>
-                    </div>
-                </div>
-
-                <!-- Right: Miss Park -->
-                <div class="hero-figure slide-in-right delay-2">
-                    <div class="hero-figure-wrap">
-                        <p class="miss-park-bubble">
-                            Hello! Welcome to Korea.<br>
-                            I&rsquo;m <strong>Miss Park</strong>.
-                        </p>
-                        <div class="hero-figure-frame">
-                            <img id="miss-park-photo"
-                                 class="miss-park-photo"
-                                 src="/assets/img/miss-park.webp"
-                                 alt="Miss Park, the Seoul-based writer behind Korea Decode"
-                                 width="620" height="867"
-                                 loading="eager"
-                                 onerror="this.onerror=null;this.src='/assets/img/miss-park.svg';">
-
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- ===== KOREA RIGHT NOW — rates + weather ===== -->
-        <section class="section korea-now" id="korea-now">
-            <div class="container">
-                <div class="now-head">
-                    <div>
-                        <p class="section-kicker">before you pack</p>
-                        <h2>Korea <span class="accent">right now</span></h2>
-                    </div>
-                    <span class="now-stamp">Updated <span id="now-updated">&mdash;</span></span>
-                </div>
-
-                <div class="now-grid">
-                    <div class="now-panel">
-                        <h3 class="now-title"><i class="ph ph-currency-krw"></i> What your money is worth</h3>
-                        <ul class="now-list" id="fx-list">
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                        </ul>
-                        <p class="now-foot">Mid-market rates. Cards and ATMs land a little below this.</p>
-                    </div>
-
-                    <div class="now-panel">
-                        <h3 class="now-title"><i class="ph ph-thermometer-simple"></i> What to pack for</h3>
-                        <ul class="now-list" id="weather-list">
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                            <li class="now-item now-skeleton"><span class="skeleton" style="height:18px;width:100%;"></span></li>
-                        </ul>
-                        <p class="now-foot">Seoul, Busan and Jeju can differ by 5&deg;C on the same day.</p>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ===== FEATURE STRIP (rotating partner placements) ===== -->
-        <section class="feature-strip no-print" id="feature-strip" aria-label="Featured offers">
-            <div class="container">
-                <div class="fstrip">
-                    <div class="fstrip-track"></div>
-                    <div class="fstrip-nav"></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ===== LATEST POSTS SECTION ===== -->
-        <section class="section" id="latest-posts-section">
-            <div class="container">
-                <div class="section-header">
-                    <div>
-                        <p class="section-kicker">fresh from Seoul</p>
-                        <h2>Latest <span class="accent-pink italic">Guides</span></h2>
-                    </div>
-                    <a href="/blog/" class="view-all">View All Posts &rarr;</a>
-                </div>
-
-                <!-- Category Filter Chips -->
-                <div class="category-filter">
-                    <div class="chips-row" id="category-chips">
-                        <button class="chip active" data-category="all">All</button>
-                        <button class="chip" data-category="Book">Book</button>
-                        <button class="chip" data-category="Plan">Plan</button>
-                        <button class="chip" data-category="Shop">Shop</button>
-                        <button class="chip" data-category="Food">Food</button>
-                    </div>
-                </div>
-
-                <!-- Post Grid (populated by JS) -->
-                <div class="grid grid-3" id="posts-grid">
-                    <!-- Skeleton loaders shown while loading -->
-                    <div class="card skeleton-card"><div class="card-image skeleton"></div><div class="card-body"><div class="skeleton" style="height:14px;width:60px;margin-bottom:8px;"></div><div class="skeleton" style="height:20px;width:100%;margin-bottom:8px;"></div><div class="skeleton" style="height:14px;width:80%;"></div></div></div>
-                    <div class="card skeleton-card"><div class="card-image skeleton"></div><div class="card-body"><div class="skeleton" style="height:14px;width:60px;margin-bottom:8px;"></div><div class="skeleton" style="height:20px;width:100%;margin-bottom:8px;"></div><div class="skeleton" style="height:14px;width:80%;"></div></div></div>
-                    <div class="card skeleton-card"><div class="card-image skeleton"></div><div class="card-body"><div class="skeleton" style="height:14px;width:60px;margin-bottom:8px;"></div><div class="skeleton" style="height:20px;width:100%;margin-bottom:8px;"></div><div class="skeleton" style="height:14px;width:80%;"></div></div></div>
-                    <div class="card skeleton-card"><div class="card-image skeleton"></div><div class="card-body"><div class="skeleton" style="height:14px;width:60px;margin-bottom:8px;"></div><div class="skeleton" style="height:20px;width:100%;margin-bottom:8px;"></div><div class="skeleton" style="height:14px;width:80%;"></div></div></div>
-                    <div class="card skeleton-card"><div class="card-image skeleton"></div><div class="card-body"><div class="skeleton" style="height:14px;width:60px;margin-bottom:8px;"></div><div class="skeleton" style="height:20px;width:100%;margin-bottom:8px;"></div><div class="skeleton" style="height:14px;width:80%;"></div></div></div>
-                    <div class="card skeleton-card"><div class="card-image skeleton"></div><div class="card-body"><div class="skeleton" style="height:14px;width:60px;margin-bottom:8px;"></div><div class="skeleton" style="height:20px;width:100%;margin-bottom:8px;"></div><div class="skeleton" style="height:14px;width:80%;"></div></div></div>
-                </div>
-
-                <!-- View All Button -->
-                <div style="text-align:center;margin-top:var(--space-xl);">
-                    <a href="/blog/" class="btn btn-outline">View All Posts</a>
-                </div>
-            </div>
-        </section>
-
-
-
-        <!-- ===== STATS STRIP ===== -->
-        <section class="section">
-            <div class="container">
-                <div class="stats-strip" id="stats-strip">
-                    <div class="stat-item">
-                        <div class="stat-number" id="stat-articles">--</div>
-                        <div class="stat-label">Guides Published</div>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-number" id="stat-categories">4</div>
-                        <div class="stat-label">Book / Plan / Shop / Food</div>
-                    </div>
-                    <div class="stat-item">
-                        <div class="stat-number" id="stat-readers">--</div>
-                        <div class="stat-label">Reads &amp; Counting</div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-
-
     </main>
 
-    <!-- ========== FOOTER ========== -->
+    <div class="cm-toast" id="cm-toast" role="status" aria-live="polite"></div>
+
     <footer id="site-footer" class="site-footer no-print">
         <div class="footer-inner">
-            <a href="/blog/">All Guides</a>
-            <a href="/decode/">Decode This</a>
-            <a href="/travel-deals/">Travel Deals</a>
+            <a href="/community/">Community</a>
             <a href="/about/">About</a>
             <a href="/contact/">Contact</a>
             <a href="/privacy-policy/">Privacy Policy</a>
@@ -292,19 +148,14 @@
         </div>
     </footer>
 
-    <!-- ========== SCRIPTS ========== -->
     <script type="module">
         import { initPage } from '/assets/js/components.js';
         import { initAnalytics } from '/assets/js/analytics.js';
-        import { initHome } from '/assets/js/home.js';
-        import { initKoreaNow } from '/assets/js/korea-now.js';
-        import { initFeatureStrip } from '/assets/js/feature-strip.js';
+        import { initCommunityHome } from '/assets/js/community.js';
 
         initPage();
         initAnalytics();
-        initHome();
-        initKoreaNow();
-        initFeatureStrip();
+        initCommunityHome();
     </script>
 
 </body>

@@ -6,11 +6,6 @@
 const SITE_NAME = 'Korea Decode';
 const NAV_LINKS = [
   { href: '/', label: 'Home' },
-  { href: '/blog/?category=Book', label: 'Book' },
-  { href: '/blog/?category=Plan', label: 'Plan' },
-  { href: '/blog/?category=Shop', label: 'Shop' },
-  { href: '/blog/?category=Food', label: 'Food' },
-  { href: '/decode/', label: 'Decode' },
   { href: '/community/', label: 'Community' },
   { href: '/about/', label: 'About' },
 ];
@@ -97,24 +92,16 @@ export function injectFooter() {
       <div class="footer-grid">
         <div class="footer-brand">
           <a href="/" class="site-logo">Korea <span class="logo-accent">Decode</span></a>
-          <p>Practical Korea guides, written in Seoul by Miss Park. Book it, plan it, shop it, eat it &mdash; with real prices and real addresses.</p>
+          <p>Ask Seoul, locals answer. A practical Korea community hosted by Miss Park &mdash; Korean names, real prices and local tips.</p>
         </div>
         <div class="footer-section">
           <h4>Explore</h4>
-          <a href="/blog/">All Guides</a>
-          <a href="/decode/">Decode This</a>
           <a href="/community/">Community</a>
-        </div>
-        <div class="footer-section">
-          <h4>Categories</h4>
-          <a href="/blog/?category=Book">Book</a>
-          <a href="/blog/?category=Plan">Plan</a>
-          <a href="/blog/?category=Shop">Shop</a>
-          <a href="/blog/?category=Food">Food</a>
+          <a href="/community/#/guides">Editor's Guides</a>
+          <a href="/about/">About</a>
         </div>
         <div class="footer-section">
           <h4>Info</h4>
-          <a href="/about/">About</a>
           <a href="/contact/">Contact</a>
           <a href="/privacy-policy/">Privacy Policy</a>
           <a href="/terms/">Terms of Service</a>
