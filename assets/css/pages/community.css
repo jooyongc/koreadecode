@@ -27,12 +27,10 @@
 .cm-sidebar { display: none; }
 
 @media (min-width: 1024px) {
-  .cm-shell { grid-template-columns: 240px minmax(0, 1fr); }
+  .cm-shell { grid-template-columns: 300px minmax(0, 1fr); }
   .cm-sidebar {
     display: block;
-    position: sticky;
-    top: calc(var(--header-height) + var(--space-lg));
-    align-self: start;
+    align-self: stretch; /* full column height, so the ad below can stick */
   }
   .cm-pills { display: none !important; }
 }
@@ -929,13 +927,6 @@
   letter-spacing: 0.12em;
   color: var(--text-muted);
 }
-@media (min-width: 1024px) {
-  .cm-sidebar {
-    max-height: calc(100vh - var(--header-height) - 2 * var(--space-lg));
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
-}
 
 /* --- Loading skeletons (keep layout steady while data arrives) --- */
 .cm-skeleton { pointer-events: none; cursor: default; }
@@ -954,3 +945,32 @@
 .cm-card.cm-skeleton { min-height: 150px; }
 @keyframes cmShimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .cm-sk-line { animation: none; } }
+
+/* --- Viator ads --- */
+.cm-ad[hidden] { display: none; }
+.cm-ad-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+.cm-ad-side {
+  position: sticky;
+  top: calc(var(--header-height) + var(--space-lg));
+  margin-top: var(--space-xl);
+  width: 300px;
+}
+.cm-ad-side .cm-ad-body { min-height: 250px; }
+.cm-ad-bottom {
+  margin-top: var(--space-2xl);
+  padding: var(--space-md);
+  background: var(--cm-card);
+  border: 1px solid var(--cm-border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.cm-ad-bottom .cm-ad-body { min-height: 120px; }
+@media (min-width: 1024px) { .cm-ad-bottom { display: none !important; } }

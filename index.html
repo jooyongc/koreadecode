@@ -78,6 +78,10 @@
             <aside class="cm-sidebar" aria-label="Boards">
                 <span class="cm-eyebrow cm-sidebar-title">Boards</span>
                 <nav id="cm-sidebar-list" class="cm-side-list"></nav>
+                <div class="cm-ad cm-ad-side" id="cm-ad-side" hidden>
+                    <span class="cm-ad-label">Sponsored · Viator</span>
+                    <div class="cm-ad-body"></div>
+                </div>
             </aside>
 
             <div class="cm-main">
@@ -96,6 +100,11 @@
 
                 <div id="cm-view" aria-live="polite">
                     <noscript><p class="cm-empty">The community needs JavaScript to load posts.</p></noscript>
+                </div>
+
+                <div class="cm-ad cm-ad-bottom" id="cm-ad-bottom" hidden>
+                    <span class="cm-ad-label">Sponsored · Book tours in Korea on Viator</span>
+                    <div class="cm-ad-body"></div>
                 </div>
             </div>
         </div>
@@ -199,10 +208,12 @@
         import { initPage } from '/assets/js/components.js';
         import { initAnalytics } from '/assets/js/analytics.js';
         import { initCommunity } from '/assets/js/community.js';
+        import { initViatorAds } from '/assets/js/viator.js';
 
         initPage();
         initAnalytics();
         initCommunity();
+        initViatorAds();
     </script>
 </body>
 </html>
