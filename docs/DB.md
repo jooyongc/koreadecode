@@ -52,7 +52,7 @@ Gondola 기반 호텔 딜 원본. Travel 수익화의 기초 데이터.
 - 쓰기: 테이블 직접 insert/update 불가. `community_add_post` / `community_add_comment` / `community_vote` (SECURITY DEFINER) 함수로만 가능 — 입력 검증 + IP 해시 기준 rate limit (글 5개/10분, 댓글 10개/5분, 추천 60회/10분)
 - 스팸: 링크·전화번호·메신저(카톡/텔레그램 등)·도박/대출/성인 키워드가 있으면 `hidden = true`로 저장(검토 대기, 작성자에게는 "review 중" 안내). 키워드는 `community_is_spam()`에서 수정. 폼에 봇용 숨은 입력칸(honeypot)
 - 신고: `community_report` — 서로 다른 IP 3곳이 신고하면 자동 숨김 (`community_reports` 테이블, anon 접근 불가)
-- 검토: 대시보드에서 `hidden = true` 필터 → 정상 글은 `false`로 풀어주기
+- 검토: `/admin/` → Community 메뉴 (보류 / 신고 / 최근). 공개·숨김·삭제는 `community_admin_*` 함수로만 가능하고, `community_moderators`에 있는 계정만 쓸 수 있음. 설치: `scripts/community-admin.sql` 1회 실행 (그 시점의 Auth 계정이 운영자로 등록됨)
 - 운영: 글/댓글 숨기기 = 대시보드에서 `hidden = true`. 배지 = `author_role`을 `editor`/`local`로, `author_note`(예: Pharmacist). 로컬 답변 표시 = `is_local_answer = true`
 - 테이블이 없으면 프론트는 시드 데이터 + localStorage 모드로 자동 폴백
 - 아래 "쓰기는 Workers에서만" 규칙의 예외: 쓰기는 위 DB 함수가 검증하는 경로로만 허용

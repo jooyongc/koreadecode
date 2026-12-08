@@ -44,6 +44,11 @@
         <i class="ph ph-chart-line-up"></i>
         <span>Dashboard</span>
     </div>
+    <div class="nav-item" data-view="community">
+        <i class="ph ph-users-three"></i>
+        <span>Community</span>
+        <span class="nav-badge" id="cm-nav-badge" hidden></span>
+    </div>
     <div class="nav-item" data-view="ai-writer">
         <i class="ph ph-pen-nib"></i>
         <span>AI Writer</span>
@@ -56,10 +61,6 @@
         <i class="ph ph-robot"></i>
         <span>Automation</span>
     </div>
-    <div class="nav-item" data-view="ads">
-        <i class="ph ph-megaphone"></i>
-        <span>Ad Manager</span>
-    </div>
     <div class="nav-item" data-view="essentials">
         <i class="ph ph-push-pin"></i>
         <span>Essentials</span>
@@ -70,7 +71,7 @@
     </div>
     <div class="nav-item" data-view="site-settings">
         <i class="ph ph-browser"></i>
-        <span>Site Settings</span>
+        <span>About Page</span>
     </div>
     <div class="nav-item" data-view="settings">
         <i class="ph ph-gear-six"></i>
@@ -92,7 +93,7 @@
     <section id="view-dashboard" class="view-section active">
         <div class="view-header">
             <h1>Dashboard</h1>
-            <p>Overview of your Korea Decode blog</p>
+            <p>Overview of your Korea Decode guides</p>
         </div>
 
         <div class="stats-grid">
@@ -426,53 +427,7 @@
         </div>
     </section>
 
-    <!-- ===== AD MANAGER VIEW ===== -->
-    <section id="view-ads" class="view-section">
-        <div class="view-header">
-            <h1>Ad Manager</h1>
-            <p>The rotating strip on the homepage, between &ldquo;Korea right now&rdquo; and the guide list</p>
-            <p data-admin-build style="font-size:11px;color:var(--danger);margin-top:4px;">
-                admin.js did not load &mdash; you are seeing a cached or broken version, so the
-                buttons on this page will do nothing. Hard-refresh (Ctrl/Cmd + Shift + R).
-            </p>
-        </div>
-
-        <div class="card" style="margin-bottom:16px;">
-            <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;">
-                <div>
-                    <h3 style="margin:0;">Placements</h3>
-                    <p style="margin:4px 0 0;font-size:12px;color:var(--text-muted);">
-                        Shown in this order, one at a time, 7 seconds each. Inactive rows are skipped.
-                    </p>
-                </div>
-                <button id="btn-ad-add" class="btn btn-outline btn-sm">
-                    <i class="ph ph-plus"></i> Add placement
-                </button>
-            </div>
-            <div id="ad-list" style="padding:4px 0;"></div>
-            <div style="display:flex;gap:10px;align-items:center;padding:14px 0 4px;border-top:1px solid var(--border);margin-top:8px;">
-                <button id="btn-ad-save" class="btn btn-primary">
-                    <i class="ph ph-floppy-disk"></i> Save &amp; publish
-                </button>
-                <button id="btn-ad-reload" class="btn btn-outline btn-sm">
-                    <i class="ph ph-arrow-counter-clockwise"></i> Discard changes
-                </button>
-                <span id="ad-save-status" style="font-size:13px;"></span>
-            </div>
-        </div>
-
-        <div class="card">
-            <div class="card-header"><h3 style="margin:0;">Live preview</h3></div>
-            <div id="ad-preview" style="padding:8px 0;"></div>
-            <p style="font-size:12px;color:var(--text-muted);margin:8px 0 0;">
-                Every paid placement shows a &ldquo;Sponsored&rdquo; label and its link is tagged
-                <code>rel="sponsored"</code>. Google requires both; leaving them off risks your AdSense
-                account and your search ranking.
-            </p>
-        </div>
-    </section>
-
-    <!-- ===== ESSENTIALS VIEW ===== -->
+        <!-- ===== ESSENTIALS VIEW ===== -->
     <section id="view-essentials" class="view-section">
         <div class="view-header">
             <h1>Essentials</h1>
@@ -774,90 +729,58 @@
         </div>
     </section>
 
-    <!-- ===== SITE SETTINGS VIEW ===== -->
+    <!-- ===== COMMUNITY VIEW ===== -->
+    <section id="view-community" class="view-section">
+        <div class="view-header">
+            <h1>Community</h1>
+            <p>Review posts and comments held by the spam filter or reported by readers</p>
+        </div>
+
+        <div class="stats-grid" id="cm-stats">
+            <div class="stat-card"><i class="ph ph-hourglass stat-icon"></i><div class="stat-value" id="cm-stat-held">–</div><div class="stat-label">Held for review</div></div>
+            <div class="stat-card"><i class="ph ph-flag stat-icon"></i><div class="stat-value" id="cm-stat-reported">–</div><div class="stat-label">Reported</div></div>
+            <div class="stat-card"><i class="ph ph-note stat-icon"></i><div class="stat-value" id="cm-stat-posts">–</div><div class="stat-label">Posts, last 24h</div></div>
+            <div class="stat-card"><i class="ph ph-chats stat-icon"></i><div class="stat-value" id="cm-stat-comments">–</div><div class="stat-label">Comments, last 24h</div></div>
+        </div>
+
+        <div class="card">
+            <div class="cm-admin-toolbar">
+                <div class="cm-admin-tabs" role="tablist">
+                    <button type="button" class="cm-admin-tab active" data-cm-filter="held" role="tab">Held</button>
+                    <button type="button" class="cm-admin-tab" data-cm-filter="reported" role="tab">Reported</button>
+                    <button type="button" class="cm-admin-tab" data-cm-filter="recent" role="tab">All recent</button>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-cm-refresh"><i class="ph ph-arrow-clockwise"></i> Refresh</button>
+            </div>
+            <p class="cm-admin-help" id="cm-admin-help"></p>
+            <div id="cm-admin-list"></div>
+        </div>
+    </section>
+
+    <!-- ===== ABOUT PAGE VIEW ===== -->
     <section id="view-site-settings" class="view-section">
         <div class="view-header">
-            <h1>Site Settings</h1>
-            <p>Manage homepage hero section, background image, and content</p>
+            <h1>About Page</h1>
+            <p>The Miss Park photo at the top of /about/</p>
         </div>
 
         <div class="settings-grid">
-            <!-- Hero Background Image -->
             <div class="card">
                 <div class="card-header">
-                    <h3>Hero Background Image</h3>
+                    <h3>Miss Park photo</h3>
                 </div>
-                <div class="hero-preview-wrapper">
-                    <div class="hero-preview" id="hero-preview">
-                        <img id="hero-preview-img" src="" alt="Hero background preview">
-                        <div class="hero-preview-overlay">
-                            <span class="hero-preview-label" id="hero-preview-label"></span>
-                            <span class="hero-preview-title" id="hero-preview-title"></span>
-                        </div>
-                    </div>
+                <div class="about-photo-preview">
+                    <img id="about-photo-preview" src="/assets/img/miss-park.webp" alt="Miss Park photo preview">
                 </div>
                 <div class="form-group" style="margin-top:16px;">
-                    <label class="form-label">Image URL</label>
-                    <input id="hero-bg-image" class="form-input" placeholder="https://images.unsplash.com/...">
+                    <label class="form-label" for="about-photo-url">Image URL</label>
+                    <input id="about-photo-url" class="form-input" placeholder="https://... (leave empty to use the default photo)">
+                    <p style="font-size:12px;color:var(--text-muted);margin-top:6px;">A square photo works best. Leave empty and save to go back to the built-in photo.</p>
                 </div>
-                <div class="flex gap-8">
-                    <button id="btn-hero-search-img" class="btn btn-outline btn-sm"><i class="ph ph-magnifying-glass"></i> Search Image</button>
-                    <input id="hero-img-query" class="form-input" placeholder="Seoul night skyline..." style="flex:1;">
-                </div>
-                <div id="hero-img-results" class="image-grid" style="margin-top:12px;"></div>
-            </div>
-
-            <!-- Hero Text Content -->
-            <div class="card">
-                <div class="card-header">
-                    <h3>Hero Text Content</h3>
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Top Label</label>
-                    <input id="hero-label" class="form-input" placeholder="Welcome to Korea Decode">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Title — Before Highlight</label>
-                    <input id="hero-title-before" class="form-input" placeholder="Decoding">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Title — Highlight (accent color)</label>
-                    <input id="hero-title-highlight" class="form-input" placeholder="Korea">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Title — After Highlight</label>
-                    <input id="hero-title-after" class="form-input" placeholder=", One Story at a Time">
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Description</label>
-                    <textarea id="hero-description" class="form-textarea" rows="3" placeholder="Your English-language guide to Korean culture..."></textarea>
-                </div>
-
-                <div class="divider" style="margin:16px 0;"></div>
-                <h4 style="margin-bottom:12px; font-size:14px; color:var(--text-muted);">CTA Buttons</h4>
-                <div class="grid-2">
-                    <div class="form-group">
-                        <label class="form-label">Primary Button Text</label>
-                        <input id="hero-cta1-text" class="form-input" placeholder="Read Blog">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Primary Button URL</label>
-                        <input id="hero-cta1-url" class="form-input" placeholder="/blog">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Secondary Button Text</label>
-                        <input id="hero-cta2-text" class="form-input" placeholder="Try Decode This">
-                    </div>
-                    <div class="form-group">
-                        <label class="form-label">Secondary Button URL</label>
-                        <input id="hero-cta2-url" class="form-input" placeholder="/decode">
-                    </div>
-                </div>
-
-                <button id="btn-save-hero" class="btn btn-primary w-full" style="margin-top:12px;">
-                    <i class="ph ph-floppy-disk"></i> Save Hero Settings
+                <button id="btn-save-about" class="btn btn-primary w-full" style="margin-top:12px;">
+                    <i class="ph ph-floppy-disk"></i> Save
                 </button>
-                <div id="hero-save-status" style="margin-top:8px; font-size:12px; text-align:center;"></div>
+                <div id="about-save-status" style="margin-top:8px; font-size:12px; text-align:center;"></div>
             </div>
         </div>
     </section>
