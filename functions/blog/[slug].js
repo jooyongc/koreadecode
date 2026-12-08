@@ -993,8 +993,7 @@ a { text-decoration: none; color: inherit; }
 <header class="site-header">
   <a href="/" class="header-logo">KOREA DECODE<span>.</span></a>
   <nav class="header-nav">
-    <a href="/">Home</a>
-    <a href="/community/">Community</a>
+    <a href="/">Community</a>
     <a href="/about/">About</a>
   </nav>
 </header>
@@ -1055,7 +1054,7 @@ ${post.image ? `
 <!-- Footer -->
 <footer class="site-footer">
   <div class="footer-links">
-    <a href="/community/">Community</a>
+    <a href="/">Community</a>
     <a href="/about/">About</a>
     <a href="/contact/">Contact</a>
     <a href="/privacy-policy/">Privacy Policy</a>

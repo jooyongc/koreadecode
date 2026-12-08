@@ -936,3 +936,21 @@
     scrollbar-width: thin;
   }
 }
+
+/* --- Loading skeletons (keep layout steady while data arrives) --- */
+.cm-skeleton { pointer-events: none; cursor: default; }
+.cm-skeleton .cm-ed-img { background: #1d1d1d; }
+.cm-sk-line {
+  display: block;
+  height: 12px;
+  margin: 8px 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #1d1d1d 25%, #262626 50%, #1d1d1d 75%);
+  background-size: 200% 100%;
+  animation: cmShimmer 1.4s linear infinite;
+}
+.cm-sk-line.w40 { width: 40%; }
+.cm-sk-line.w70 { width: 70%; }
+.cm-card.cm-skeleton { min-height: 150px; }
+@keyframes cmShimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .cm-sk-line { animation: none; } }

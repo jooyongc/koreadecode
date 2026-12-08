@@ -5,8 +5,7 @@
 
 const SITE_NAME = 'Korea Decode';
 const NAV_LINKS = [
-  { href: '/', label: 'Home' },
-  { href: '/community/', label: 'Community' },
+  { href: '/', label: 'Community' },
   { href: '/about/', label: 'About' },
 ];
 
@@ -96,8 +95,8 @@ export function injectFooter() {
         </div>
         <div class="footer-section">
           <h4>Explore</h4>
-          <a href="/community/">Community</a>
-          <a href="/community/#/guides">Editor's Guides</a>
+          <a href="/">Community</a>
+          <a href="/#/guides">Editor's Guides</a>
           <a href="/about/">About</a>
         </div>
         <div class="footer-section">

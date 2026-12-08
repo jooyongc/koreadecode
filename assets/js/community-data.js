@@ -3,7 +3,7 @@
  *
  * Static boards, authors, posts and comments. Votes and user-created posts
  * live in localStorage (see community.js). Phase 2 moves this to Supabase
- * (schema: scripts/community-schema.sql).
+ * (schema: scripts/create-community.sql).
  */
 
 const hoursAgo = (n) => new Date(Date.now() - n * 3600 * 1000).toISOString();

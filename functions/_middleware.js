@@ -12,10 +12,14 @@ export async function onRequest(context) {
   // Blog posts (/blog/<slug>) stay; only the list page moved into the community.
   const path = url.pathname.replace(/\/+$/, '') || '/';
   if (path === '/blog' || path === '/blog.html') {
-    return Response.redirect(`${url.origin}/community/#/guides`, 301);
+    return Response.redirect(`${url.origin}/#/guides`, 301);
+  }
+  // The community moved to the home page; the browser keeps #/post/... on redirect
+  if (path === '/community' || path === '/community/index.html') {
+    return Response.redirect(`${url.origin}/${url.search}`, 301);
   }
   if (path === '/decode' || path.startsWith('/decode/')) {
-    return Response.redirect(`${url.origin}/community/`, 301);
+    return Response.redirect(`${url.origin}/`, 301);
   }
   if (path === '/travel-deals' || path.startsWith('/travel-deals/')) {
     return Response.redirect(`${url.origin}/`, 301);
