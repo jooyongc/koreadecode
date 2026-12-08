@@ -45,6 +45,13 @@ Gondola 기반 호텔 딜 원본. Travel 수익화의 기초 데이터.
 - RLS: anon insert-only, authenticated read/manage (PII 방지)
 - 스키마: `scripts/create-affiliate-click-logs.sql`
 
+### Community (`boards`, `community_posts`, `community_comments`, `community_votes`, `profiles`) — Phase 2, 미적용
+`/community/` 섹션용 테이블. **Phase 1은 DB를 쓰지 않는다**: 시드 데이터(`assets/js/community-data.js`) + 투표·새 글·댓글은 브라우저 localStorage에만 저장.
+- 스키마 초안: `scripts/create-community.sql` (RLS 포함, 아직 실행하지 않음)
+- `profiles.role`: `editor` | `local` | `member` — role/badge는 사용자가 직접 바꿀 수 없음
+- `is_local_answer`는 트리거가 작성자 role로 결정 (클라이언트 값 무시), `vote_count`는 `community_votes` 트리거로 동기화
+- ⚠️ 초안은 로그인 사용자가 자기 글/댓글/투표를 직접 insert하도록 되어 있어 아래 "쓰기는 Workers에서만" 규칙의 예외가 된다. 적용 전에 Supabase Auth 도입 여부와 함께 결정할 것 (대안: `/functions/api/community` Worker 경유)
+
 ## Current Rules
 - 모든 테이블에 **RLS (Row Level Security)** 활성화
 - 프론트엔드는 `anon` 역할로 접근 — 읽기만 허용

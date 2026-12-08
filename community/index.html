@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- SEO & Meta Tags -->
+    <title>Community — Ask Seoul Locals | Korea Decode</title>
+    <meta name="description" content="Practical questions about Daiso, Olive Young, pharmacies, Myeongdong and living in Korea — answered by verified Seoul locals and Korea Decode editors.">
+    <link rel="canonical" href="https://koreadecode.com/community/">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Korea Decode Community — Ask Seoul Locals">
+    <meta property="og:description" content="Foreigners in Korea ask practical questions; verified Seoul locals answer. Korean names, real prices and local tips.">
+    <meta property="og:url" content="https://koreadecode.com/community/">
+    <meta property="og:site_name" content="Korea Decode">
+
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,700;0,800;0,900;1,400;1,500;1,700&family=Caveat:wght@400;500;600;700&family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="/assets/css/global.css">
+    <link rel="stylesheet" href="/assets/css/layout.css">
+    <link rel="stylesheet" href="/assets/css/components.css">
+    <link rel="stylesheet" href="/assets/css/pages/community.css">
+</head>
+<body class="cm-page">
+
+    <header id="site-header" class="site-header no-print">
+        <div class="header-inner">
+            <a href="/" class="site-logo">Korea <span class="logo-accent">Decode</span></a>
+            <nav class="site-nav">
+                <a href="/blog/?category=Book">Book</a>
+                <a href="/blog/?category=Plan">Plan</a>
+                <a href="/blog/?category=Shop">Shop</a>
+                <a href="/blog/?category=Food">Food</a>
+                <a href="/decode/">Decode</a>
+                <a href="/community/">Community</a>
+                <a href="/about/">About</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="page-content">
+        <div class="container cm-shell">
+
+            <!-- Desktop board sidebar (≥1024px) -->
+            <aside class="cm-sidebar" aria-label="Boards">
+                <span class="cm-eyebrow cm-sidebar-title">Boards</span>
+                <nav id="cm-sidebar-list" class="cm-side-list"></nav>
+            </aside>
+
+            <div class="cm-main">
+                <!-- Community header strip -->
+                <div class="cm-strip">
+                    <form class="cm-search" id="cm-search-form" role="search">
+                        <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
+                        <label class="sr-only" for="cm-search">Search the community</label>
+                        <input type="search" id="cm-search" placeholder="Search Daiso, Olive Young, pharmacy meds..." autocomplete="off" maxlength="120">
+                    </form>
+                    <button type="button" class="cm-btn-ask" data-action="open-create">+ Ask / Share</button>
+                </div>
+
+                <!-- Mobile board pills (<1024px) -->
+                <nav id="cm-pills" class="cm-pills" aria-label="Boards"></nav>
+
+                <div id="cm-view" aria-live="polite">
+                    <noscript><p class="cm-empty">The community needs JavaScript to load posts.</p></noscript>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Create modal -->
+    <div class="cm-modal" id="cm-modal" hidden>
+        <div class="cm-modal-backdrop" data-action="close-create"></div>
+        <div class="cm-modal-panel" role="dialog" aria-modal="true" aria-labelledby="cm-modal-title">
+            <div class="cm-modal-head">
+                <h2 id="cm-modal-title">Ask or share</h2>
+                <button type="button" class="cm-icon-btn" data-action="close-create" aria-label="Close"><i class="ph ph-x"></i></button>
+            </div>
+            <form id="cm-create-form" novalidate>
+                <div class="cm-field">
+                    <label for="cm-f-board">Board</label>
+                    <select id="cm-f-board" name="board"></select>
+                    <span class="cm-field-error" data-error-for="board"></span>
+                </div>
+
+                <div class="cm-field">
+                    <span class="cm-label" id="cm-flair-label">Type</span>
+                    <div class="cm-chips" id="cm-flair-chips" role="radiogroup" aria-labelledby="cm-flair-label"></div>
+                    <input type="hidden" name="flair" value="Question">
+                </div>
+
+                <div class="cm-field">
+                    <label for="cm-f-title">Title</label>
+                    <input type="text" id="cm-f-title" name="title" minlength="6" maxlength="200" placeholder="e.g. Which Daiso floor has travel adapters?" required>
+                    <span class="cm-field-error" data-error-for="title"></span>
+                </div>
+
+                <div class="cm-field">
+                    <label for="cm-f-body">Details <span class="cm-optional">optional</span></label>
+                    <textarea id="cm-f-body" name="body" rows="4" maxlength="5000" placeholder="Where are you, what have you tried, what's your budget?"></textarea>
+                </div>
+
+                <div class="cm-field">
+                    <label for="cm-f-image">Image URL <span class="cm-optional">optional</span></label>
+                    <input type="url" id="cm-f-image" name="image" placeholder="https://...">
+                    <span class="cm-field-error" data-error-for="image"></span>
+                </div>
+
+                <div class="cm-toggle-row">
+                    <span id="cm-spec-toggle-label">Add KoreaDecode Price &amp; Korean Name Card</span>
+                    <button type="button" class="cm-switch" id="cm-spec-toggle" role="switch" aria-checked="false" aria-labelledby="cm-spec-toggle-label" data-action="toggle-spec"><span></span></button>
+                </div>
+
+                <div class="cm-spec-fields" id="cm-spec-fields" hidden>
+                    <div class="cm-field">
+                        <label for="cm-f-ko">한글명 <span class="cm-optional">Korean name, required</span></label>
+                        <input type="text" id="cm-f-ko" name="koreanName" lang="ko" maxlength="80" placeholder="e.g. 판콜에이">
+                        <span class="cm-field-error" data-error-for="koreanName"></span>
+                    </div>
+                    <div class="cm-field">
+                        <label for="cm-f-price">Price in KRW <span class="cm-optional">required</span></label>
+                        <div class="cm-price-row">
+                            <input type="number" id="cm-f-price" name="priceKRW" min="1" step="1" inputmode="numeric" placeholder="3500">
+                            <span class="cm-usd" id="cm-usd" aria-live="polite"></span>
+                        </div>
+                        <span class="cm-field-error" data-error-for="priceKRW"></span>
+                    </div>
+                    <div class="cm-field">
+                        <label for="cm-f-tip">Local tip <span class="cm-optional">optional</span></label>
+                        <input type="text" id="cm-f-tip" name="localTip" maxlength="240" placeholder="One practical sentence">
+                    </div>
+                </div>
+
+                <button type="submit" class="cm-btn-ask cm-btn-block" id="cm-submit">Post to d/daiso</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="cm-toast" id="cm-toast" role="status" aria-live="polite"></div>
+
+    <footer id="site-footer" class="site-footer no-print">
+        <div class="footer-inner">
+            <a href="/blog/">All Guides</a>
+            <a href="/decode/">Decode This</a>
+            <a href="/community/">Community</a>
+            <a href="/about/">About</a>
+            <a href="/contact/">Contact</a>
+            <a href="/privacy-policy/">Privacy Policy</a>
+            <a href="/terms/">Terms of Service</a>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script type="module">
+        import { initPage } from '/assets/js/components.js';
+        import { initAnalytics } from '/assets/js/analytics.js';
+        import { initCommunity } from '/assets/js/community.js';
+
+        initPage();
+        initAnalytics();
+        initCommunity();
+    </script>
+</body>
+</html>

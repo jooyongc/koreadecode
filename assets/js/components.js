@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { href: '/blog/?category=Shop', label: 'Shop' },
   { href: '/blog/?category=Food', label: 'Food' },
   { href: '/decode/', label: 'Decode' },
+  { href: '/community/', label: 'Community' },
   { href: '/about/', label: 'About' },
 ];
 
@@ -102,6 +103,7 @@ export function injectFooter() {
           <h4>Explore</h4>
           <a href="/blog/">All Guides</a>
           <a href="/decode/">Decode This</a>
+          <a href="/community/">Community</a>
         </div>
         <div class="footer-section">
           <h4>Categories</h4>

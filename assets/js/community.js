@@ -1,0 +1,972 @@
+/**
+ * Korea Decode — Community (Editorial + Q&A)
+ *
+ * Hash routes inside /community/:
+ *   #/                 → All (Editor's Decode spotlight + feed)
+ *   #/guides           → Editor's Guides grid (blog posts from Supabase)
+ *   #/d/<board>        → one board's feed
+ *   #/post/<id>        → post detail with nested comments
+ *   ?sort=latest       → Latest tab (default Trending)
+ *
+ * Phase 1: seed content (community-data.js) + localStorage for votes,
+ * new posts and comments. Editorial cards read real posts from Supabase.
+ */
+
+import {
+  BOARDS, AUTHORS, SPOTLIGHT, SEED_POSTS, SEED_COMMENTS,
+  BOARD_RELATED_GUIDE, KRW_PER_USD,
+} from './community-data.js';
+
+const LS_VOTES = 'kd_community_votes';
+const LS_POSTS = 'kd_community_posts';
+const LS_COMMENTS = 'kd_community_comments';
+const FLAIRS = ['Question', 'Tip', 'Haul', 'Price Check'];
+const ME = { handle: 'you', role: 'member' };
+const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=480&q=70';
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                            */
+/* ------------------------------------------------------------------ */
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function readLS(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLS(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or blocked: keep working in memory */
+  }
+}
+
+function formatKRW(n) {
+  return `₩${Number(n).toLocaleString('en-US')}`;
+}
+
+function formatUSD(krw) {
+  return `$${(Number(krw) / KRW_PER_USD).toFixed(2)}`;
+}
+
+function formatCount(n) {
+  if (n >= 1000) return `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace(/\.0$/, '')}k`;
+  return String(n);
+}
+
+function timeAgo(iso) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function ageHours(iso) {
+  return Math.max(0, (Date.now() - new Date(iso).getTime()) / 3600000);
+}
+
+function paragraphs(text) {
+  return String(text || '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
+    .join('');
+}
+
+function stripHtml(html) {
+  const div = document.createElement('div');
+  div.innerHTML = html || '';
+  return (div.textContent || '').replace(/\s+/g, ' ').trim();
+}
+
+function boardBySlug(slug) {
+  return BOARDS.find((b) => b.slug === slug);
+}
+
+let toastTimer;
+function toast(message) {
+  const el = $('#cm-toast');
+  if (!el) return;
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+async function copyText(text, okMessage) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch { /* ignore */ }
+    ta.remove();
+  }
+  toast(okMessage);
+}
+
+/* ------------------------------------------------------------------ */
+/* Store                                                              */
+/* ------------------------------------------------------------------ */
+
+const store = {
+  votes: readLS(LS_VOTES, {}),
+  userPosts: readLS(LS_POSTS, []),
+  userComments: readLS(LS_COMMENTS, []),
+
+  posts() {
+    return [...this.userPosts, ...SEED_POSTS];
+  },
+  post(id) {
+    return this.posts().find((p) => p.id === id);
+  },
+  comments(postId) {
+    return [...SEED_COMMENTS, ...this.userComments].filter((c) => c.postId === postId);
+  },
+  hasVoted(type, id) {
+    return Boolean(this.votes[`${type}:${id}`]);
+  },
+  score(type, item) {
+    return item.votes + (this.hasVoted(type, item.id) ? 1 : 0);
+  },
+  toggleVote(type, id) {
+    const key = `${type}:${id}`;
+    if (this.votes[key]) delete this.votes[key];
+    else this.votes[key] = 1;
+    writeLS(LS_VOTES, this.votes);
+    return Boolean(this.votes[key]);
+  },
+  addPost(post) {
+    this.userPosts.unshift(post);
+    writeLS(LS_POSTS, this.userPosts);
+  },
+  addComment(comment) {
+    this.userComments.push(comment);
+    writeLS(LS_COMMENTS, this.userComments);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* Editorial (real blog posts from Supabase)                          */
+/* ------------------------------------------------------------------ */
+
+const editorial = {
+  spotlight: SPOTLIGHT.map((s) => ({ ...s, href: '/blog/' })),
+  guides: null, // null = not loaded yet, [] = none / failed
+  loading: false,
+};
+
+function blogUrl(post) {
+  return post.slug ? `/blog/${post.slug}` : `/post.html?id=${post.id}`;
+}
+
+function readMinutes(content) {
+  const words = stripHtml(content).split(' ').filter(Boolean).length;
+  return Math.max(1, Math.round(words / 220));
+}
+
+function excerptOf(content, max = 120) {
+  const text = stripHtml(content);
+  return text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, '')}…` : text;
+}
+
+function tagForCategory(category) {
+  const c = String(category || '').toLowerCase();
+  if (c.includes('food') || c.includes('eat')) return 'FOOD';
+  if (c.includes('culture') || c.includes('pop') || c.includes('drama')) return 'CULTURE';
+  return 'GUIDE';
+}
+
+function toEditorialCard(post, tag) {
+  return {
+    tag: tag || tagForCategory(post.category),
+    title: post.title,
+    excerpt: excerptOf(post.content),
+    image: post.image || DEFAULT_IMAGE,
+    readMinutes: readMinutes(post.content),
+    href: blogUrl(post),
+  };
+}
+
+async function getSupabase() {
+  const mod = await import('./supabase-config.js');
+  return mod.supabase;
+}
+
+async function loadSpotlight() {
+  try {
+    const supabase = await getSupabase();
+    const results = await Promise.all(SPOTLIGHT.map((s) =>
+      supabase
+        .from('posts')
+        .select('id, title, slug, category, image, content, created_at')
+        .eq('status', 'published')
+        .ilike('title', s.match)
+        .order('created_at', { ascending: false })
+        .limit(1)
+    ));
+    editorial.spotlight = SPOTLIGHT.map((s, i) => {
+      const row = results[i]?.data?.[0];
+      return row ? { ...s, ...toEditorialCard(row, s.tag) } : { ...s, href: '/blog/' };
+    });
+    rerenderEditorial();
+  } catch (err) {
+    console.warn('[Community] Spotlight fallback:', err);
+  }
+}
+
+async function loadGuides() {
+  if (editorial.guides || editorial.loading) return;
+  editorial.loading = true;
+  try {
+    const supabase = await getSupabase();
+    const { data, error } = await supabase
+      .from('posts')
+      .select('id, title, slug, category, image, content, created_at')
+      .eq('status', 'published')
+      .order('created_at', { ascending: false })
+      .limit(12);
+    if (error) throw error;
+    editorial.guides = (data || []).map((p) => toEditorialCard(p));
+  } catch (err) {
+    console.warn('[Community] Guides fallback:', err);
+    editorial.guides = editorial.spotlight;
+  }
+  editorial.loading = false;
+  rerenderEditorial();
+}
+
+function rerenderEditorial() {
+  const r = parseRoute();
+  if (r.view === 'feed' || r.view === 'guides' || r.view === 'post') render();
+}
+
+/* ------------------------------------------------------------------ */
+/* Routing                                                            */
+/* ------------------------------------------------------------------ */
+
+const ui = {
+  query: '',
+  collapsed: new Set(),
+  replyingTo: null, // comment id with open inline reply box
+};
+
+function parseRoute() {
+  const raw = window.location.hash.replace(/^#/, '') || '/';
+  const [path, qs] = raw.split('?');
+  const params = new URLSearchParams(qs || '');
+  const sort = params.get('sort') === 'latest' ? 'latest' : 'trending';
+  const parts = path.split('/').filter(Boolean);
+
+  if (parts[0] === 'post' && parts[1]) return { view: 'post', postId: decodeURIComponent(parts[1]), sort };
+  if (parts[0] === 'guides') return { view: 'guides', board: 'guides', sort };
+  if (parts[0] === 'd' && boardBySlug(parts[1])) return { view: 'feed', board: parts[1], sort };
+  return { view: 'feed', board: 'all', sort };
+}
+
+function boardHash(board, sort = 'trending') {
+  const base = board === 'all' ? '#/' : board === 'guides' ? '#/guides' : `#/d/${board}`;
+  return sort === 'latest' ? `${base}?sort=latest` : base;
+}
+
+function postHash(id) {
+  return `#/post/${encodeURIComponent(id)}`;
+}
+
+function postShareUrl(id) {
+  return `${window.location.origin}/community/${postHash(id)}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Render: shared pieces                                              */
+/* ------------------------------------------------------------------ */
+
+function authorBadge(author) {
+  if (author.role === 'editor') {
+    return `<span class="cm-badge cm-badge-editor">Editor</span><span class="cm-handle">${esc(author.handle)}</span>`;
+  }
+  if (author.role === 'local') {
+    const note = author.note ? ` · ${esc(author.note)}` : '';
+    return `<span class="cm-badge cm-badge-local"><i class="ph-bold ph-check"></i> Verified Seoul Local${note}</span><span class="cm-handle">${esc(author.handle)}</span>`;
+  }
+  return `<span class="cm-handle">${esc(author.handle)}</span>`;
+}
+
+function specBar(spec, compact = false) {
+  if (!spec || !spec.koreanName) return '';
+  const price = spec.priceKRW
+    ? `<div class="cm-spec-cell">
+        <span class="cm-spec-label">Price <em>approx.</em></span>
+        <span class="cm-spec-value">${formatKRW(spec.priceKRW)} <span class="cm-spec-usd">≈ ${formatUSD(spec.priceKRW)}</span></span>
+      </div>`
+    : '';
+  const tip = spec.localTip
+    ? `<div class="cm-spec-cell cm-spec-tip">
+        <span class="cm-spec-label">Local Tip</span>
+        <span class="cm-spec-text">${esc(spec.localTip)}</span>
+      </div>`
+    : '';
+  return `
+    <div class="cm-spec ${compact ? 'cm-spec-compact' : ''}">
+      <div class="cm-spec-cell cm-spec-name">
+        <span class="cm-spec-label">한글명</span>
+        <span class="cm-spec-ko" lang="ko">${esc(spec.koreanName)}</span>
+        ${spec.romanized ? `<span class="cm-spec-rom">${esc(spec.romanized)}</span>` : ''}
+        <button type="button" class="cm-copy" data-action="copy-ko" data-text="${esc(spec.koreanName)}" aria-label="Copy Korean name ${esc(spec.koreanName)}">
+          <i class="ph ph-copy"></i> Copy
+        </button>
+      </div>
+      ${price}
+      ${tip}
+    </div>`;
+}
+
+function votePill(type, item, extraClass = '') {
+  const active = store.hasVoted(type, item.id);
+  return `
+    <button type="button" class="cm-vote ${active ? 'active' : ''} ${extraClass}" data-action="vote" data-type="${type}" data-id="${esc(item.id)}" aria-pressed="${active}" aria-label="Upvote">
+      <i class="ph-bold ph-arrow-fat-up"></i><span>${formatCount(store.score(type, item))}</span>
+    </button>`;
+}
+
+function editorialCard(card) {
+  return `
+    <a class="cm-ed-card" href="${esc(card.href)}">
+      <div class="cm-ed-img"><img src="${esc(card.image)}" alt="" loading="lazy"></div>
+      <div class="cm-ed-body">
+        <span class="cm-tag">${esc(card.tag)}</span>
+        <h3>${esc(card.title)}</h3>
+        <p>${esc(card.excerpt)}</p>
+        <span class="cm-ed-read"><i class="ph ph-clock"></i> ${card.readMinutes} min read</span>
+      </div>
+    </a>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Render: board navigation                                           */
+/* ------------------------------------------------------------------ */
+
+function navItems() {
+  return [
+    { key: 'all', label: 'All', emoji: '🔥' },
+    { key: 'guides', label: "Editor's Guides", emoji: '📰' },
+    ...BOARDS.map((b) => ({ key: b.slug, label: b.name, emoji: b.emoji, members: b.members })),
+  ];
+}
+
+function renderNav(route) {
+  const current = route.view === 'post' ? store.post(route.postId)?.board : route.board;
+  const items = navItems();
+
+  $('#cm-sidebar-list').innerHTML = items.map((it) => `
+    <a href="${boardHash(it.key)}" class="cm-side-item ${current === it.key ? 'active' : ''}" ${current === it.key ? 'aria-current="page"' : ''}>
+      <span class="cm-side-emoji" aria-hidden="true">${it.emoji}</span>
+      <span class="cm-side-label">${esc(it.label)}</span>
+      ${it.members ? `<span class="cm-side-members">${formatCount(it.members)}</span>` : ''}
+    </a>`).join('');
+
+  $('#cm-pills').innerHTML = items.map((it) => `
+    <a href="${boardHash(it.key)}" class="cm-pill ${current === it.key ? 'active' : ''}" ${current === it.key ? 'aria-current="page"' : ''}>
+      <span aria-hidden="true">${it.emoji}</span> ${esc(it.label)}
+    </a>`).join('');
+
+  const activePill = $('#cm-pills .cm-pill.active');
+  if (activePill) activePill.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* ------------------------------------------------------------------ */
+/* Render: feed                                                       */
+/* ------------------------------------------------------------------ */
+
+function matchesQuery(post, q) {
+  if (!q) return true;
+  const board = boardBySlug(post.board);
+  const hay = [
+    post.title, post.body, post.flair,
+    post.spec?.koreanName, post.spec?.romanized, post.spec?.localTip,
+    post.board, board?.name,
+  ].join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every((term) => hay.includes(term));
+}
+
+function hotScore(post) {
+  return store.score('post', post) / Math.pow(ageHours(post.createdAt) + 2, 1.5);
+}
+
+function postCard(post) {
+  const board = boardBySlug(post.board);
+  const count = store.comments(post.id).length;
+  const excerpt = String(post.body || '').split(/\n{2,}/)[0];
+  return `
+    <article class="cm-card" data-action="open-post" data-id="${esc(post.id)}">
+      <div class="cm-card-main">
+        <div class="cm-meta">
+          <a class="cm-board-pill" href="${boardHash(post.board)}">${board ? `${board.emoji} ${esc(board.name)}` : esc(post.board)}</a>
+          ${authorBadge(post.author)}
+          <span class="cm-dot" aria-hidden="true">·</span>
+          <time datetime="${esc(post.createdAt)}">${timeAgo(post.createdAt)}</time>
+        </div>
+        ${post.flair ? `<span class="cm-flair cm-flair-${esc(post.flair.toLowerCase().replace(/\s+/g, '-'))}">${esc(post.flair)}</span>` : ''}
+        <h3 class="cm-card-title"><a href="${postHash(post.id)}">${esc(post.title)}</a></h3>
+        ${excerpt ? `<p class="cm-card-excerpt">${esc(excerpt)}</p>` : ''}
+      </div>
+      ${post.thumbnail ? `<div class="cm-card-thumb"><img src="${esc(post.thumbnail)}" alt="" loading="lazy"></div>` : ''}
+      <div class="cm-card-spec">${specBar(post.spec, true)}</div>
+      <div class="cm-actions">
+        ${votePill('post', post)}
+        <a class="cm-action" href="${postHash(post.id)}"><i class="ph ph-chat-circle"></i> ${count} ${count === 1 ? 'comment' : 'comments'}</a>
+        <button type="button" class="cm-action" data-action="share" data-id="${esc(post.id)}"><i class="ph ph-share-network"></i> Share</button>
+      </div>
+    </article>`;
+}
+
+function renderFeed(route) {
+  const q = ui.query.trim();
+  let posts = store.posts();
+  if (route.board !== 'all') posts = posts.filter((p) => p.board === route.board);
+  posts = posts.filter((p) => matchesQuery(p, q));
+  posts.sort(route.sort === 'latest'
+    ? (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+    : (a, b) => hotScore(b) - hotScore(a));
+
+  const board = boardBySlug(route.board);
+  const heading = board
+    ? `<section class="cm-board-head">
+        <span class="cm-board-emoji" aria-hidden="true">${board.emoji}</span>
+        <div>
+          <h1>${esc(board.name)}</h1>
+          <p>${esc(board.description)}</p>
+          <span class="cm-board-members">${board.members.toLocaleString('en-US')} members</span>
+        </div>
+      </section>`
+    : `<section class="cm-board-head cm-board-head-all">
+        <div>
+          <span class="cm-eyebrow">KoreaDecode Community</span>
+          <h1>Ask Seoul. <span class="accent">Locals answer.</span></h1>
+          <p>Practical questions from people visiting and living in Korea, answered by verified Seoul locals and our editors.</p>
+        </div>
+      </section>`;
+
+  const spotlight = route.board === 'all' && !q
+    ? `<section class="cm-spotlight" aria-labelledby="cm-spot-title">
+        <div class="cm-section-head">
+          <h2 id="cm-spot-title" class="cm-eyebrow">Editor's Decode</h2>
+          <a href="#/guides" class="cm-more">All guides <i class="ph ph-arrow-right"></i></a>
+        </div>
+        <div class="cm-spot-grid">${editorial.spotlight.map(editorialCard).join('')}</div>
+      </section>`
+    : '';
+
+  const tabs = `
+    <div class="cm-tabs" role="tablist" aria-label="Sort posts">
+      <a role="tab" href="${boardHash(route.board, 'trending')}" class="cm-tab ${route.sort === 'trending' ? 'active' : ''}" aria-selected="${route.sort === 'trending'}"><i class="ph ph-trend-up"></i> Trending</a>
+      <a role="tab" href="${boardHash(route.board, 'latest')}" class="cm-tab ${route.sort === 'latest' ? 'active' : ''}" aria-selected="${route.sort === 'latest'}"><i class="ph ph-clock"></i> Latest</a>
+      ${q ? `<span class="cm-results">${posts.length} result${posts.length === 1 ? '' : 's'} for “${esc(q)}”</span>` : ''}
+    </div>`;
+
+  let list;
+  if (posts.length) {
+    list = posts.map(postCard).join('');
+  } else if (q) {
+    list = `<div class="cm-empty"><p>No posts match “${esc(q)}”.</p><button type="button" class="cm-btn-ask" data-action="open-create">+ Ask it yourself</button></div>`;
+  } else {
+    list = `<div class="cm-empty">
+        <span class="cm-empty-emoji" aria-hidden="true">${board?.emoji || '💬'}</span>
+        <p>No posts here yet.</p>
+        <button type="button" class="cm-btn-ask" data-action="open-create" data-board="${esc(route.board)}">Ask the first question</button>
+      </div>`;
+  }
+
+  $('#cm-view').innerHTML = `${heading}${spotlight}<section class="cm-feed" aria-label="Posts">${tabs}<div class="cm-list">${list}</div></section>`;
+}
+
+function renderGuides() {
+  if (!editorial.guides) loadGuides();
+  const cards = editorial.guides
+    ? editorial.guides.map(editorialCard).join('')
+    : '<div class="cm-empty"><div class="spinner"></div></div>';
+  $('#cm-view').innerHTML = `
+    <section class="cm-board-head">
+      <span class="cm-board-emoji" aria-hidden="true">📰</span>
+      <div>
+        <h1>Editor's Guides</h1>
+        <p>Long-form Korea guides written in Seoul by Miss Park — real prices, real addresses.</p>
+      </div>
+    </section>
+    <div class="cm-guides-grid">${cards}</div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Render: post detail + comments                                     */
+/* ------------------------------------------------------------------ */
+
+function buildTree(comments) {
+  const byParent = new Map();
+  comments.forEach((c) => {
+    const key = c.parentId || 'root';
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key).push(c);
+  });
+  const sortLevel = (list) => list.sort((a, b) =>
+    (Number(Boolean(b.isLocalAnswer)) - Number(Boolean(a.isLocalAnswer)))
+    || (store.score('comment', b) - store.score('comment', a)));
+  const attach = (parentKey) => sortLevel(byParent.get(parentKey) || [])
+    .map((c) => ({ ...c, children: attach(c.id) }));
+  return attach('root');
+}
+
+function countDescendants(node) {
+  return node.children.reduce((n, c) => n + 1 + countDescendants(c), 0);
+}
+
+function replyForm(parentId) {
+  return `
+    <form class="cm-reply-form cm-reply-inline" data-parent="${esc(parentId)}">
+      <label class="sr-only" for="cm-reply-${esc(parentId)}">Reply</label>
+      <textarea id="cm-reply-${esc(parentId)}" name="body" rows="3" placeholder="Write a reply..." required></textarea>
+      <div class="cm-reply-actions">
+        <button type="button" class="cm-action" data-action="cancel-reply">Cancel</button>
+        <button type="submit" class="cm-btn-primary">Reply</button>
+      </div>
+    </form>`;
+}
+
+function commentNode(node, depth = 0) {
+  const collapsed = ui.collapsed.has(node.id);
+  const hidden = countDescendants(node);
+  return `
+    <div class="cm-comment ${node.isLocalAnswer ? 'cm-comment-local' : ''} ${collapsed ? 'collapsed' : ''}" id="comment-${esc(node.id)}" data-depth="${depth}">
+      <div class="cm-comment-head">
+        <button type="button" class="cm-collapse" data-action="toggle-collapse" data-id="${esc(node.id)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? 'Expand' : 'Collapse'} comment">
+          <i class="ph-bold ${collapsed ? 'ph-plus' : 'ph-minus'}"></i>
+        </button>
+        ${authorBadge(node.author)}
+        ${node.isLocalAnswer ? '<span class="cm-local-tag">✓ Local Answer</span>' : ''}
+        <span class="cm-dot" aria-hidden="true">·</span>
+        <time datetime="${esc(node.createdAt)}">${timeAgo(node.createdAt)}</time>
+        ${collapsed && hidden ? `<span class="cm-hidden-count">+${hidden} more</span>` : ''}
+      </div>
+      ${collapsed ? '' : `
+        <div class="cm-comment-body">${paragraphs(node.body)}</div>
+        <div class="cm-comment-actions">
+          ${votePill('comment', node, 'cm-vote-sm')}
+          <button type="button" class="cm-action" data-action="reply" data-id="${esc(node.id)}"><i class="ph ph-arrow-bend-up-left"></i> Reply</button>
+        </div>
+        ${ui.replyingTo === node.id ? replyForm(node.id) : ''}
+        ${node.children.length ? `<div class="cm-children">${node.children.map((c) => commentNode(c, depth + 1)).join('')}</div>` : ''}
+      `}
+    </div>`;
+}
+
+function relatedGuide(boardSlug) {
+  const key = BOARD_RELATED_GUIDE[boardSlug] || 'myeongdong';
+  return editorial.spotlight.find((s) => s.key === key) || editorial.spotlight[0];
+}
+
+function renderPost(route) {
+  const post = store.post(route.postId);
+  if (!post) {
+    $('#cm-view').innerHTML = `<div class="cm-empty"><p>This post could not be found.</p><a class="cm-btn-ask" href="#/">Back to Community</a></div>`;
+    document.title = 'Community | Korea Decode';
+    return;
+  }
+  const board = boardBySlug(post.board);
+  const comments = store.comments(post.id);
+  const tree = buildTree(comments);
+  const guide = relatedGuide(post.board);
+  document.title = `${post.title} | Korea Decode Community`;
+
+  $('#cm-view').innerHTML = `
+    <div class="cm-detail">
+      <div class="cm-detail-main">
+        <a class="cm-back" href="${boardHash(post.board)}"><i class="ph ph-arrow-left"></i> Back to ${esc(board?.name || 'Community')}</a>
+        <article class="cm-post">
+          <div class="cm-meta">
+            <a class="cm-board-pill" href="${boardHash(post.board)}">${board ? `${board.emoji} ${esc(board.name)}` : esc(post.board)}</a>
+            ${authorBadge(post.author)}
+            <span class="cm-dot" aria-hidden="true">·</span>
+            <time datetime="${esc(post.createdAt)}">${timeAgo(post.createdAt)}</time>
+          </div>
+          ${post.flair ? `<span class="cm-flair cm-flair-${esc(post.flair.toLowerCase().replace(/\s+/g, '-'))}">${esc(post.flair)}</span>` : ''}
+          <h1 class="cm-post-title">${esc(post.title)}</h1>
+          ${post.thumbnail ? `<div class="cm-post-hero"><img src="${esc(post.thumbnail.replace('w=480', 'w=1200'))}" alt=""></div>` : ''}
+          <div class="cm-post-body">${paragraphs(post.body)}</div>
+          ${specBar(post.spec)}
+          <div class="cm-actions">
+            ${votePill('post', post)}
+            <span class="cm-action cm-action-static"><i class="ph ph-chat-circle"></i> ${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}</span>
+            <button type="button" class="cm-action" data-action="share" data-id="${esc(post.id)}"><i class="ph ph-share-network"></i> Share</button>
+          </div>
+        </article>
+
+        <form class="cm-reply-form" data-parent="">
+          <label class="sr-only" for="cm-reply-root">Add a comment</label>
+          <textarea id="cm-reply-root" name="body" rows="3" placeholder="Know the answer? Share what locals do..." required></textarea>
+          <div class="cm-reply-actions"><button type="submit" class="cm-btn-primary">Comment</button></div>
+        </form>
+
+        <section class="cm-comments" aria-label="Comments">
+          ${tree.length ? tree.map((n) => commentNode(n)).join('') : '<div class="cm-empty cm-empty-sm"><p>No answers yet — be the first local to help.</p></div>'}
+        </section>
+      </div>
+
+      <aside class="cm-detail-side">
+        ${board ? `
+        <div class="cm-side-card">
+          <span class="cm-eyebrow">About ${esc(board.name)}</span>
+          <div class="cm-side-card-head"><span class="cm-board-emoji" aria-hidden="true">${board.emoji}</span><strong>${esc(board.name)}</strong></div>
+          <p>${esc(board.description)}</p>
+          <span class="cm-board-members">${board.members.toLocaleString('en-US')} members</span>
+          <button type="button" class="cm-btn-ask cm-btn-block" data-action="open-create" data-board="${esc(board.slug)}">+ Ask in ${esc(board.name)}</button>
+        </div>` : ''}
+        ${guide ? `
+        <div class="cm-side-card cm-side-guide">
+          <span class="cm-eyebrow">Related Editor's Guide</span>
+          ${editorialCard(guide)}
+        </div>` : ''}
+      </aside>
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Main render                                                        */
+/* ------------------------------------------------------------------ */
+
+let lastRouteKey = '';
+
+function render() {
+  const route = parseRoute();
+  renderNav(route);
+  if (route.view !== 'post') document.title = 'Community — Ask Seoul Locals | Korea Decode';
+  if (route.view === 'post') renderPost(route);
+  else if (route.view === 'guides') renderGuides();
+  else renderFeed(route);
+
+  const key = `${route.view}:${route.postId || route.board}`;
+  if (key !== lastRouteKey) {
+    if (lastRouteKey) window.scrollTo({ top: 0 });
+    lastRouteKey = key;
+    ui.replyingTo = null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Create modal                                                       */
+/* ------------------------------------------------------------------ */
+
+let lastFocus = null;
+
+function openCreate(boardSlug) {
+  const modal = $('#cm-modal');
+  const form = $('#cm-create-form');
+  form.reset();
+  form.querySelectorAll('.cm-field-error').forEach((el) => { el.textContent = ''; });
+  const route = parseRoute();
+  const current = route.view === 'post' ? store.post(route.postId)?.board : route.board;
+  const selected = boardBySlug(boardSlug) ? boardSlug : boardBySlug(current) ? current : BOARDS[0].slug;
+  form.board.value = selected;
+  setSpecOpen(false);
+  updateCreateUI();
+
+  lastFocus = document.activeElement;
+  modal.hidden = false;
+  document.body.classList.add('cm-modal-open');
+  requestAnimationFrame(() => form.board.focus());
+}
+
+function closeCreate() {
+  const modal = $('#cm-modal');
+  if (modal.hidden) return;
+  modal.hidden = true;
+  document.body.classList.remove('cm-modal-open');
+  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+}
+
+function setSpecOpen(open) {
+  const toggle = $('#cm-spec-toggle');
+  toggle.setAttribute('aria-checked', String(open));
+  $('#cm-spec-fields').hidden = !open;
+}
+
+function updateCreateUI() {
+  const form = $('#cm-create-form');
+  const board = boardBySlug(form.board.value);
+  $('#cm-submit').textContent = `Post to ${board ? board.name : 'd/'}`;
+  const krw = Number(form.priceKRW.value);
+  $('#cm-usd').textContent = krw > 0 ? `≈ ${formatUSD(krw)} (approx.)` : '';
+}
+
+function trapFocus(e) {
+  const panel = $('#cm-modal .cm-modal-panel');
+  const focusables = [...panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => !el.disabled && el.offsetParent !== null);
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
+function fieldError(name, message) {
+  const el = $(`#cm-create-form [data-error-for="${name}"]`);
+  if (el) el.textContent = message;
+}
+
+function submitCreate(e) {
+  e.preventDefault();
+  const form = e.target;
+  form.querySelectorAll('.cm-field-error').forEach((el) => { el.textContent = ''; });
+
+  const boardSlug = form.board.value;
+  const flair = form.flair.value || 'Question';
+  const title = form.title.value.trim();
+  const body = form.body.value.trim();
+  const image = form.image.value.trim();
+  const specOn = $('#cm-spec-toggle').getAttribute('aria-checked') === 'true';
+  const koreanName = form.koreanName.value.trim();
+  const priceKRW = Math.round(Number(form.priceKRW.value));
+  const localTip = form.localTip.value.trim();
+
+  let firstInvalid = null;
+  const fail = (name, msg) => {
+    fieldError(name, msg);
+    if (!firstInvalid) firstInvalid = form[name];
+  };
+
+  if (!boardBySlug(boardSlug)) fail('board', 'Pick a board.');
+  if (title.length < 6) fail('title', 'Title needs at least 6 characters.');
+  if (image && !/^https?:\/\/\S+$/i.test(image)) fail('image', 'Use a full image URL starting with https://');
+  if (specOn) {
+    if (!koreanName) fail('koreanName', 'Add the Korean name (한글명).');
+    if (!(priceKRW > 0)) fail('priceKRW', 'Add a price in KRW.');
+  }
+  if (firstInvalid) {
+    firstInvalid.focus();
+    return;
+  }
+
+  const post = {
+    id: `u-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    board: boardSlug,
+    author: ME,
+    flair: FLAIRS.includes(flair) ? flair : 'Question',
+    title,
+    body,
+    thumbnail: image || undefined,
+    spec: specOn ? { koreanName, romanized: '', priceKRW, localTip } : undefined,
+    votes: 0,
+    createdAt: new Date().toISOString(),
+  };
+  store.addPost(post);
+  ui.query = '';
+  $('#cm-search').value = '';
+  closeCreate();
+
+  const target = boardHash(boardSlug, 'latest');
+  if (window.location.hash === target) render();
+  else window.location.hash = target;
+  toast(`Posted to ${boardBySlug(boardSlug).name}`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Events                                                             */
+/* ------------------------------------------------------------------ */
+
+function onClick(e) {
+  const actionEl = e.target.closest('[data-action]');
+  if (!actionEl) return;
+  const action = actionEl.dataset.action;
+
+  // A card opens its post unless the click landed on a link or button inside it
+  if (action === 'open-post') {
+    if (e.target.closest('a, button, textarea, input')) return;
+    if (window.getSelection()?.toString()) return;
+    window.location.hash = postHash(actionEl.dataset.id);
+    return;
+  }
+
+  switch (action) {
+    case 'vote': {
+      const { type, id } = actionEl.dataset;
+      const on = store.toggleVote(type, id);
+      actionEl.classList.toggle('active', on);
+      actionEl.setAttribute('aria-pressed', String(on));
+      const item = type === 'post'
+        ? store.post(id)
+        : [...SEED_COMMENTS, ...store.userComments].find((c) => c.id === id);
+      if (item) actionEl.querySelector('span').textContent = formatCount(store.score(type, item));
+      break;
+    }
+    case 'copy-ko':
+      copyText(actionEl.dataset.text, `Copied ${actionEl.dataset.text} — show it at the counter`);
+      break;
+    case 'share':
+      copyText(postShareUrl(actionEl.dataset.id), 'Link copied');
+      break;
+    case 'open-create':
+      openCreate(actionEl.dataset.board);
+      break;
+    case 'close-create':
+      closeCreate();
+      break;
+    case 'toggle-collapse': {
+      const id = actionEl.dataset.id;
+      if (ui.collapsed.has(id)) ui.collapsed.delete(id);
+      else ui.collapsed.add(id);
+      render();
+      $(`#comment-${CSS.escape(id)} .cm-collapse`)?.focus();
+      break;
+    }
+    case 'reply':
+      ui.replyingTo = actionEl.dataset.id;
+      render();
+      $(`#cm-reply-${CSS.escape(ui.replyingTo)}`)?.focus();
+      break;
+    case 'cancel-reply': {
+      const id = ui.replyingTo;
+      ui.replyingTo = null;
+      render();
+      if (id) $(`#comment-${CSS.escape(id)} [data-action="reply"]`)?.focus();
+      break;
+    }
+    case 'flair': {
+      const form = $('#cm-create-form');
+      form.flair.value = actionEl.dataset.value;
+      form.querySelectorAll('.cm-chip').forEach((chip) => {
+        const on = chip === actionEl;
+        chip.classList.toggle('active', on);
+        chip.setAttribute('aria-checked', String(on));
+      });
+      break;
+    }
+    case 'toggle-spec':
+      setSpecOpen(actionEl.getAttribute('aria-checked') !== 'true');
+      break;
+    default:
+      break;
+  }
+}
+
+function onSubmit(e) {
+  const form = e.target;
+  if (form.id === 'cm-create-form') {
+    submitCreate(e);
+    return;
+  }
+  if (!form.classList.contains('cm-reply-form')) return;
+  e.preventDefault();
+  const route = parseRoute();
+  const body = form.body.value.trim();
+  if (!body || route.view !== 'post') return;
+  const comment = {
+    id: `uc-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    postId: route.postId,
+    parentId: form.dataset.parent || null,
+    author: ME,
+    body,
+    votes: 0,
+    createdAt: new Date().toISOString(),
+  };
+  store.addComment(comment);
+  if (comment.parentId) ui.collapsed.delete(comment.parentId);
+  ui.replyingTo = null;
+  render();
+  document.getElementById(`comment-${comment.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  toast('Comment posted');
+}
+
+function onKeydown(e) {
+  const modal = $('#cm-modal');
+  if (modal.hidden) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    closeCreate();
+  } else if (e.key === 'Tab') {
+    trapFocus(e);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Init                                                               */
+/* ------------------------------------------------------------------ */
+
+function fillCreateForm() {
+  const form = $('#cm-create-form');
+  form.board.innerHTML = BOARDS.map((b) => `<option value="${b.slug}">${b.emoji} ${esc(b.name)}</option>`).join('');
+  $('#cm-flair-chips').innerHTML = FLAIRS.map((f, i) => `
+    <button type="button" class="cm-chip ${i === 0 ? 'active' : ''}" role="radio" aria-checked="${i === 0}" data-action="flair" data-value="${f}">${f}</button>`).join('');
+  form.addEventListener('reset', () => {
+    requestAnimationFrame(() => {
+      form.flair.value = FLAIRS[0];
+      form.querySelectorAll('.cm-chip').forEach((chip, i) => {
+        chip.classList.toggle('active', i === 0);
+        chip.setAttribute('aria-checked', String(i === 0));
+      });
+      updateCreateUI();
+    });
+  });
+  form.addEventListener('input', updateCreateUI);
+  form.addEventListener('change', updateCreateUI);
+}
+
+export function initCommunity() {
+  if (!$('#cm-view')) return;
+
+  fillCreateForm();
+
+  const search = $('#cm-search');
+  let searchTimer;
+  search.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      ui.query = search.value;
+      // Search always covers every board, so jump to All when a query starts
+      const route = parseRoute();
+      const target = boardHash('all', route.sort);
+      if (ui.query.trim() && (route.view !== 'feed' || route.board !== 'all')) window.location.hash = target;
+      else render();
+    }, 120);
+  });
+  $('#cm-search-form').addEventListener('submit', (e) => e.preventDefault());
+
+  document.addEventListener('click', onClick);
+  document.addEventListener('submit', onSubmit);
+  document.addEventListener('keydown', onKeydown);
+  window.addEventListener('hashchange', render);
+
+  render();
+  loadSpotlight();
+}
+
+// Exposed for console debugging / Phase 2 migration checks
+export const _internals = { store, AUTHORS, hotScore, buildTree };
