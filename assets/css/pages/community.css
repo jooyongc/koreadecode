@@ -973,3 +973,14 @@
   overflow: hidden;
 }
 .cm-ad-bottom .cm-ad-body { min-height: 120px; }
+
+/* Post-page banner: parked off-screen (not display:none, so it still renders) */
+.cm-ad-park {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 300px;
+  overflow: hidden;
+}
+.cm-detail-side .cm-ad-post { width: 300px; max-width: 100%; }
+.cm-detail-side .cm-ad-post .cm-ad-body { min-height: 250px; }

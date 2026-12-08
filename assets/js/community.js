@@ -916,13 +916,31 @@ function renderPost(route) {
 
 let lastRouteKey = '';
 
+/* The Viator banner for post pages is created in index.html while the page
+   loads (banners.js only renders banners that exist at that point). It waits
+   in #cm-ad-park and is moved into the post's right column when one is open. */
+function parkPostAd() {
+  const ad = document.getElementById('cm-ad-post');
+  const park = document.getElementById('cm-ad-park');
+  if (ad && park && ad.parentElement !== park) park.appendChild(ad);
+}
+
+function placePostAd() {
+  const ad = document.getElementById('cm-ad-post');
+  const side = $('#cm-view .cm-detail-side');
+  if (ad && side && window.matchMedia('(min-width: 1024px)').matches) side.appendChild(ad);
+}
+
 function render() {
   if (!ui.ready) return;
   const route = parseRoute();
+  parkPostAd();
   renderNav(route);
   if (route.view !== 'post') document.title = 'Community — Ask Seoul Locals | Korea Decode';
-  if (route.view === 'post') renderPost(route);
-  else if (route.view === 'guides') renderGuides();
+  if (route.view === 'post') {
+    renderPost(route);
+    placePostAd();
+  } else if (route.view === 'guides') renderGuides();
   else renderFeed(route);
 
   const key = `${route.view}:${route.postId || route.board}`;
