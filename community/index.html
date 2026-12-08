@@ -88,6 +88,12 @@
                 </div>
 
                 <div class="cm-field">
+                    <label for="cm-f-nick">Nickname</label>
+                    <input type="text" id="cm-f-nick" name="nickname" minlength="2" maxlength="24" placeholder="Shown on your post" autocomplete="nickname" required>
+                    <span class="cm-field-error" data-error-for="nickname"></span>
+                </div>
+
+                <div class="cm-field">
                     <span class="cm-label" id="cm-flair-label">Type</span>
                     <div class="cm-chips" id="cm-flair-chips" role="radiogroup" aria-labelledby="cm-flair-label"></div>
                     <input type="hidden" name="flair" value="Question">
@@ -135,6 +141,8 @@
                     </div>
                 </div>
 
+                <p class="cm-form-note">No account needed. Posts are public — please don't share personal info.</p>
+                <span class="cm-field-error cm-form-error" data-error-for="form" role="alert"></span>
                 <button type="submit" class="cm-btn-ask cm-btn-block" id="cm-submit">Post to d/daiso</button>
             </form>
         </div>

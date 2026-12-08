@@ -1,153 +1,186 @@
 -- ============================================
--- Korea Decode — Community tables (Phase 2)
--- Not applied yet. Phase 1 ships with static seed data
--- (assets/js/community-data.js) and localStorage votes.
--- Run in the Supabase SQL editor when moving the community to the DB.
+-- Korea Decode — Community board (simple anonymous board)
+--
+-- No login, no Worker, no extra secret:
+--   * Anyone can READ visible posts/comments (RLS select policy).
+--   * Nobody can INSERT/UPDATE tables directly.
+--   * Writes go only through 3 SECURITY DEFINER functions that validate
+--     input and rate-limit per IP: community_add_post, community_add_comment,
+--     community_vote.
+--   * Moderation: set hidden = true in the Supabase dashboard.
+--   * Badges: set author_role = 'editor' | 'local' (and author_note) in the
+--     dashboard. The functions always write 'member'.
+--
+-- Run once in the Supabase SQL editor, then run scripts/seed-community.sql.
 -- ============================================
 
--- --- Profiles: role + badge ---
-create table if not exists public.profiles (
-  id uuid primary key references auth.users (id) on delete cascade,
-  handle text unique not null check (char_length(handle) between 2 and 32),
-  role text not null default 'member' check (role in ('editor', 'local', 'member')),
-  badge_text text,              -- e.g. 'Pharmacist'
-  created_at timestamptz not null default now()
-);
-
--- --- Boards ---
-create table if not exists public.boards (
-  slug text primary key,
-  name text not null,
-  emoji text not null,
-  description text not null default '',
-  member_count integer not null default 0
-);
-
--- --- Posts ---
 create table if not exists public.community_posts (
-  id uuid primary key default gen_random_uuid(),
-  board_slug text not null references public.boards (slug),
-  author_id uuid not null references public.profiles (id) on delete cascade,
-  flair text check (flair in ('Question', 'Tip', 'Haul', 'Price Check')),
+  id text primary key default gen_random_uuid()::text,
+  board_slug text not null check (board_slug in ('daiso','oliveyoung','pharmacy','myeongdong','livingalone','studyinkorea')),
+  author_name text not null check (char_length(author_name) between 2 and 24),
+  author_role text not null default 'member' check (author_role in ('editor','local','member')),
+  author_note text,
+  flair text not null default 'Question' check (flair in ('Question','Tip','Haul','Price Check')),
   title text not null check (char_length(title) between 6 and 200),
   body text not null default '' check (char_length(body) <= 5000),
   thumbnail_url text check (thumbnail_url is null or thumbnail_url ~* '^https://'),
-  spec_korean_name text,
-  spec_romanized text,
-  spec_price_krw integer check (spec_price_krw is null or spec_price_krw > 0),
-  spec_local_tip text,
-  vote_count integer not null default 0,
+  spec_korean_name text check (spec_korean_name is null or char_length(spec_korean_name) <= 80),
+  spec_romanized text check (spec_romanized is null or char_length(spec_romanized) <= 120),
+  spec_price_krw integer check (spec_price_krw is null or spec_price_krw between 1 and 100000000),
+  spec_local_tip text check (spec_local_tip is null or char_length(spec_local_tip) <= 240),
+  vote_count integer not null default 0 check (vote_count >= 0),
+  hidden boolean not null default false,
+  ip_hash text,
   created_at timestamptz not null default now()
 );
-create index if not exists community_posts_board_created_idx on public.community_posts (board_slug, created_at desc);
+create index if not exists community_posts_created_idx on public.community_posts (created_at desc);
 
--- --- Comments (nested via parent_id) ---
 create table if not exists public.community_comments (
-  id uuid primary key default gen_random_uuid(),
-  post_id uuid not null references public.community_posts (id) on delete cascade,
-  parent_id uuid references public.community_comments (id) on delete cascade,
-  author_id uuid not null references public.profiles (id) on delete cascade,
+  id text primary key default gen_random_uuid()::text,
+  post_id text not null references public.community_posts (id) on delete cascade,
+  parent_id text references public.community_comments (id) on delete cascade,
+  author_name text not null check (char_length(author_name) between 2 and 24),
+  author_role text not null default 'member' check (author_role in ('editor','local','member')),
+  author_note text,
   body text not null check (char_length(body) between 1 and 5000),
   is_local_answer boolean not null default false,
-  vote_count integer not null default 0,
+  vote_count integer not null default 0 check (vote_count >= 0),
+  hidden boolean not null default false,
+  ip_hash text,
   created_at timestamptz not null default now()
 );
 create index if not exists community_comments_post_idx on public.community_comments (post_id);
 
--- --- Votes ---
-create table if not exists public.community_votes (
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  target_type text not null check (target_type in ('post', 'comment')),
-  target_id uuid not null,
-  created_at timestamptz not null default now(),
-  primary key (user_id, target_type, target_id)
+-- Write log for rate limiting (kept small: rows older than 1 day are pruned)
+create table if not exists public.community_rate (
+  ip_hash text not null,
+  action text not null,
+  created_at timestamptz not null default now()
 );
+create index if not exists community_rate_idx on public.community_rate (ip_hash, action, created_at desc);
 
--- --- is_local_answer is set by the server from the author's role, never by the client ---
-create or replace function public.community_set_local_answer()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  new.is_local_answer := exists (
-    select 1 from public.profiles p
-    where p.id = new.author_id and p.role in ('local', 'editor')
-  ) and new.parent_id is null;
-  new.vote_count := 0;
-  return new;
-end $$;
-
-drop trigger if exists community_comments_local_answer on public.community_comments;
-create trigger community_comments_local_answer
-  before insert on public.community_comments
-  for each row execute function public.community_set_local_answer();
-
--- --- Keep vote_count in sync with community_votes ---
-create or replace function public.community_sync_votes()
-returns trigger language plpgsql security definer set search_path = public as $$
-declare
-  t text := coalesce(new.target_type, old.target_type);
-  tid uuid := coalesce(new.target_id, old.target_id);
-  delta integer := case when tg_op = 'INSERT' then 1 else -1 end;
-begin
-  if t = 'post' then
-    update public.community_posts set vote_count = vote_count + delta where id = tid;
-  else
-    update public.community_comments set vote_count = vote_count + delta where id = tid;
-  end if;
-  return null;
-end $$;
-
-drop trigger if exists community_votes_sync on public.community_votes;
-create trigger community_votes_sync
-  after insert or delete on public.community_votes
-  for each row execute function public.community_sync_votes();
-
--- --- Row Level Security ---
-alter table public.profiles enable row level security;
-alter table public.boards enable row level security;
+-- --- RLS: read visible rows only; no direct writes ---
 alter table public.community_posts enable row level security;
 alter table public.community_comments enable row level security;
-alter table public.community_votes enable row level security;
+alter table public.community_rate enable row level security;
 
--- Public read
-create policy "profiles_read" on public.profiles for select using (true);
-create policy "boards_read" on public.boards for select using (true);
-create policy "posts_read" on public.community_posts for select using (true);
-create policy "comments_read" on public.community_comments for select using (true);
-create policy "votes_read_own" on public.community_votes for select using (auth.uid() = user_id);
+drop policy if exists "community_posts_read" on public.community_posts;
+create policy "community_posts_read" on public.community_posts for select using (hidden = false);
+drop policy if exists "community_comments_read" on public.community_comments;
+create policy "community_comments_read" on public.community_comments for select using (hidden = false);
+-- community_rate: no policies → not readable or writable by anon
 
--- Profiles: users create/update their own row, but cannot change their role
-create policy "profiles_insert_own" on public.profiles for insert
-  with check (auth.uid() = id and role = 'member' and badge_text is null);
-create policy "profiles_update_own" on public.profiles for update
-  using (auth.uid() = id)
-  with check (
-    auth.uid() = id
-    and role = (select p.role from public.profiles p where p.id = auth.uid())
-    and badge_text is not distinct from (select p.badge_text from public.profiles p where p.id = auth.uid())
-  );
+-- ip_hash must never be exposed to the public API
+revoke select on public.community_posts from anon, authenticated;
+revoke select on public.community_comments from anon, authenticated;
+grant select (id, board_slug, author_name, author_role, author_note, flair, title, body, thumbnail_url,
+  spec_korean_name, spec_romanized, spec_price_krw, spec_local_tip, vote_count, hidden, created_at)
+  on public.community_posts to anon, authenticated;
+grant select (id, post_id, parent_id, author_name, author_role, author_note, body, is_local_answer,
+  vote_count, hidden, created_at)
+  on public.community_comments to anon, authenticated;
 
--- Posts & comments: signed-in users write as themselves, start at 0 votes
-create policy "posts_insert_own" on public.community_posts for insert
-  with check (auth.uid() = author_id and vote_count = 0);
-create policy "posts_delete_own" on public.community_posts for delete
-  using (auth.uid() = author_id);
-create policy "comments_insert_own" on public.community_comments for insert
-  with check (auth.uid() = author_id);
-create policy "comments_delete_own" on public.community_comments for delete
-  using (auth.uid() = author_id);
+-- --- Helpers ---
+create or replace function public.community_ip_hash()
+returns text language sql stable as $$
+  select encode(extensions.digest(
+    coalesce(
+      nullif(current_setting('request.headers', true), '')::json->>'cf-connecting-ip',
+      split_part(nullif(current_setting('request.headers', true), '')::json->>'x-forwarded-for', ',', 1),
+      'unknown'
+    ) || ':koreadecode-community', 'sha256'), 'hex');
+$$;
 
--- Votes: one per user per target
-create policy "votes_insert_own" on public.community_votes for insert
-  with check (auth.uid() = user_id);
-create policy "votes_delete_own" on public.community_votes for delete
-  using (auth.uid() = user_id);
+-- Raises if this IP did more than max_count of action in the window
+create or replace function public.community_throttle(p_action text, p_max integer, p_window interval)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  h text := public.community_ip_hash();
+  n integer;
+begin
+  delete from community_rate where created_at < now() - interval '1 day';
+  select count(*) into n from community_rate
+    where ip_hash = h and action = p_action and created_at > now() - p_window;
+  if n >= p_max then
+    raise exception 'Too many requests. Please wait a moment.' using errcode = 'P0001';
+  end if;
+  insert into community_rate (ip_hash, action) values (h, p_action);
+  return h;
+end $$;
 
--- Boards seed (matches assets/js/community-data.js)
-insert into public.boards (slug, name, emoji, description, member_count) values
-  ('daiso', 'd/daiso', '🛒', '₩1,000–₩5,000 finds, hotel-room hacks and what to skip at Daiso.', 18400),
-  ('oliveyoung', 'd/oliveyoung', '🧴', 'Hauls, dupes, tax-refund tips and what locals actually repurchase.', 32100),
-  ('pharmacy', 'd/pharmacy', '💊', 'Korean names for common meds, what to say at the 약국, and when to see a doctor.', 12900),
-  ('myeongdong', 'd/myeongdong', '🏮', 'Street food prices, money exchange and not getting overcharged.', 15200),
-  ('livingalone', 'd/livingalone', '🏠', 'Trash rules, 원룸 life, utilities and daily admin for long stays.', 9800),
-  ('studyinkorea', 'd/studyinkorea', '🎓', 'Language schools, D-2/D-4 visas, dorms and campus life.', 6300)
-on conflict (slug) do nothing;
+-- --- Write functions (the only way to write) ---
+create or replace function public.community_add_post(
+  p_board text, p_author text, p_flair text, p_title text, p_body text default '',
+  p_thumbnail text default null, p_korean_name text default null,
+  p_price_krw integer default null, p_local_tip text default null
+) returns public.community_posts
+language plpgsql security definer set search_path = public as $$
+declare
+  h text;
+  row community_posts;
+begin
+  h := community_throttle('post', 5, interval '10 minutes');
+  if nullif(btrim(p_korean_name), '') is not null and p_price_krw is null then
+    raise exception 'Price is required with a Korean name card.' using errcode = 'P0001';
+  end if;
+  insert into community_posts (board_slug, author_name, flair, title, body, thumbnail_url,
+    spec_korean_name, spec_price_krw, spec_local_tip, ip_hash)
+  values (p_board, btrim(p_author), coalesce(p_flair, 'Question'), btrim(p_title), coalesce(btrim(p_body), ''),
+    nullif(btrim(p_thumbnail), ''), nullif(btrim(p_korean_name), ''),
+    case when nullif(btrim(p_korean_name), '') is null then null else p_price_krw end,
+    case when nullif(btrim(p_korean_name), '') is null then null else nullif(btrim(p_local_tip), '') end, h)
+  returning * into row;
+  row.ip_hash := null;
+  return row;
+end $$;
+
+create or replace function public.community_add_comment(
+  p_post text, p_parent text, p_author text, p_body text
+) returns public.community_comments
+language plpgsql security definer set search_path = public as $$
+declare
+  h text;
+  row community_comments;
+begin
+  h := community_throttle('comment', 10, interval '5 minutes');
+  if not exists (select 1 from community_posts where id = p_post and hidden = false) then
+    raise exception 'Post not found.' using errcode = 'P0001';
+  end if;
+  if p_parent is not null and not exists (
+    select 1 from community_comments where id = p_parent and post_id = p_post and hidden = false
+  ) then
+    raise exception 'Comment not found.' using errcode = 'P0001';
+  end if;
+  insert into community_comments (post_id, parent_id, author_name, body, ip_hash)
+  values (p_post, p_parent, btrim(p_author), btrim(p_body), h)
+  returning * into row;
+  row.ip_hash := null;
+  return row;
+end $$;
+
+-- p_delta: +1 (upvote) or -1 (undo). Returns the new count.
+create or replace function public.community_vote(p_type text, p_id text, p_delta integer)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  n integer;
+begin
+  if p_delta not in (1, -1) then
+    raise exception 'Invalid vote.' using errcode = 'P0001';
+  end if;
+  perform community_throttle('vote', 60, interval '10 minutes');
+  if p_type = 'post' then
+    update community_posts set vote_count = greatest(0, vote_count + p_delta)
+      where id = p_id and hidden = false returning vote_count into n;
+  elsif p_type = 'comment' then
+    update community_comments set vote_count = greatest(0, vote_count + p_delta)
+      where id = p_id and hidden = false returning vote_count into n;
+  else
+    raise exception 'Invalid vote.' using errcode = 'P0001';
+  end if;
+  return n;
+end $$;
+
+revoke all on function public.community_throttle(text, integer, interval) from public, anon, authenticated;
+grant execute on function public.community_add_post(text, text, text, text, text, text, text, integer, text) to anon, authenticated;
+grant execute on function public.community_add_comment(text, text, text, text) to anon, authenticated;
+grant execute on function public.community_vote(text, text, integer) to anon, authenticated;

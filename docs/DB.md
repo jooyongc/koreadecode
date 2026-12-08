@@ -45,12 +45,14 @@ Gondola 기반 호텔 딜 원본. Travel 수익화의 기초 데이터.
 - RLS: anon insert-only, authenticated read/manage (PII 방지)
 - 스키마: `scripts/create-affiliate-click-logs.sql`
 
-### Community (`boards`, `community_posts`, `community_comments`, `community_votes`, `profiles`) — Phase 2, 미적용
-`/community/` 섹션용 테이블. **Phase 1은 DB를 쓰지 않는다**: 시드 데이터(`assets/js/community-data.js`) + 투표·새 글·댓글은 브라우저 localStorage에만 저장.
-- 스키마 초안: `scripts/create-community.sql` (RLS 포함, 아직 실행하지 않음)
-- `profiles.role`: `editor` | `local` | `member` — role/badge는 사용자가 직접 바꿀 수 없음
-- `is_local_answer`는 트리거가 작성자 role로 결정 (클라이언트 값 무시), `vote_count`는 `community_votes` 트리거로 동기화
-- ⚠️ 초안은 로그인 사용자가 자기 글/댓글/투표를 직접 insert하도록 되어 있어 아래 "쓰기는 Workers에서만" 규칙의 예외가 된다. 적용 전에 Supabase Auth 도입 여부와 함께 결정할 것 (대안: `/functions/api/community` Worker 경유)
+### Community (`community_posts`, `community_comments`, `community_rate`)
+`/community/` 익명 닉네임 게시판. 로그인·Worker·추가 Secret 없음.
+- 스키마: `scripts/create-community.sql` → 시드: `scripts/seed-community.sql` (Supabase SQL Editor에서 순서대로 1회 실행, 재실행해도 안전)
+- 읽기: anon이 `hidden = false`인 행만 select (`ip_hash` 컬럼은 권한 제외)
+- 쓰기: 테이블 직접 insert/update 불가. `community_add_post` / `community_add_comment` / `community_vote` (SECURITY DEFINER) 함수로만 가능 — 입력 검증 + IP 해시 기준 rate limit (글 5개/10분, 댓글 10개/5분, 추천 60회/10분)
+- 운영: 글/댓글 숨기기 = 대시보드에서 `hidden = true`. 배지 = `author_role`을 `editor`/`local`로, `author_note`(예: Pharmacist). 로컬 답변 표시 = `is_local_answer = true`
+- 테이블이 없으면 프론트는 시드 데이터 + localStorage 모드로 자동 폴백
+- 아래 "쓰기는 Workers에서만" 규칙의 예외: 쓰기는 위 DB 함수가 검증하는 경로로만 허용
 
 ## Current Rules
 - 모든 테이블에 **RLS (Row Level Security)** 활성화
