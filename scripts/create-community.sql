@@ -20,7 +20,7 @@
 
 create table if not exists public.community_posts (
   id text primary key default gen_random_uuid()::text,
-  board_slug text not null check (board_slug in ('daiso','oliveyoung','pharmacy','myeongdong','livingalone','studyinkorea')),
+  board_slug text not null check (board_slug in ('daiso','oliveyoung','skinclinic','ktx','subway','myeongdong','busan','jeju','jeonju','pharmacy','money','esim','livingalone','studyinkorea','kpop')),
   author_name text not null check (char_length(author_name) between 2 and 24),
   author_role text not null default 'member' check (author_role in ('editor','local','member')),
   author_note text,
