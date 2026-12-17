@@ -21,14 +21,14 @@
  *     provider, deeplink, preset_id?, featured?, meta? }
  *
  * 환경변수:
- *   SUPABASE_URL, SUPABASE_ANON_KEY (wrangler.toml의 [vars]와 동일)
+ *   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (wrangler.toml의 [vars]와 동일)
  */
 
 const fs = require('fs');
 const path = require('path');
 
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://agkkvtfwqmzgbrqhvohs.supabase.co';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFna2t2dGZ3cW16Z2JycWh2b2hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2MTU5MDIsImV4cCI6MjA4NjE5MTkwMn0.nZZ8Qrt0dU_v4CSeiVy4DM1IQLAEGBmKldtiotb6Oh8';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://dhdjuldbdzbeddsggroh.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_JnOpnSKDdp-nxt1ADGlRsQ_PTrzphBn';
 
 const args = process.argv.slice(2);
 const isDryRun = args.includes('--dry-run');
@@ -90,8 +90,9 @@ async function sbFetch(endpoint, opts = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
     ...opts,
     headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      'Accept-Profile': 'koreadecode',
+      'Content-Profile': 'koreadecode',
       'Content-Type': 'application/json',
       Prefer: opts.prefer || 'return=representation',
       ...(opts.headers || {}),

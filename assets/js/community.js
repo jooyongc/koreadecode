@@ -415,12 +415,13 @@ function toEditorialCard(post, tag) {
 }
 
 /* Plain REST calls to Supabase (PostgREST). Avoids downloading supabase-js
-   from esm.sh before anything can render. The anon key is public by design
+   from esm.sh before anything can render. The publishable key is public by design
    (same as assets/js/supabase-config.js); RLS and the community_* functions
    decide what it may read and write. */
-const SB_URL = 'https://agkkvtfwqmzgbrqhvohs.supabase.co';
-const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFna2t2dGZ3cW16Z2JycWh2b2hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2MTU5MDIsImV4cCI6MjA4NjE5MTkwMn0.nZZ8Qrt0dU_v4CSeiVy4DM1IQLAEGBmKldtiotb6Oh8';
-const SB_HEADERS = { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` };
+const SB_URL = 'https://dhdjuldbdzbeddsggroh.supabase.co';
+const SB_KEY = 'sb_publishable_JnOpnSKDdp-nxt1ADGlRsQ_PTrzphBn';
+// koreadecode 테이블·함수는 schema koreadecode 에 있다 (GET 은 Accept-Profile, POST 는 Content-Profile)
+const SB_HEADERS = { apikey: SB_KEY, 'Accept-Profile': 'koreadecode', 'Content-Profile': 'koreadecode' };
 
 async function sbGet(path) {
   const res = await fetch(`${SB_URL}/rest/v1/${path}`, { headers: SB_HEADERS });

@@ -51,7 +51,9 @@
 - 커밋 메시지는 한국어 허용
 
 ## Key External Services
-- **Supabase Project**: `agkkvtfwqmzgbrqhvohs`
+- **Supabase Project**: `dhdjuldbdzbeddsggroh` (서울, 2026-12 이관)
+- **DB 스키마**: 테이블·RPC는 `public`이 아니라 `koreadecode` 스키마에 있다. REST 호출에는 `Accept-Profile: koreadecode`(GET) / `Content-Profile: koreadecode`(POST·PATCH·RPC) 헤더, supabase-js는 `createClient(url, key, { db: { schema: 'koreadecode' } })`
+- **API 키**: 브라우저·Pages Functions는 publishable 키(`sb_publishable_…`, `apikey` 헤더만). secret 키는 저장소에 두지 않는다
 - **WordPress Legacy**: `koreadecode.mycafe24.com` (데이터 마이그레이션 원본)
 - **도메인**: Cloudflare Pages를 통해 배포
 
