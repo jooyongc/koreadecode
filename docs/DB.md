@@ -4,7 +4,8 @@
 Supabase PostgreSQL 데이터베이스 스키마 및 보안 정책을 정의한다.
 
 ## Current State
-Supabase 프로젝트 `agkkvtfwqmzgbrqhvohs`에서 운영 중. RLS 활성화.
+Supabase 프로젝트 `dhdjuldbdzbeddsggroh`(서울)에서 운영 중. RLS 활성화.
+테이블·함수는 `koreadecode` 스키마에 있다(2026-12 이관 때 `public`에서 옮김). REST 호출은 `Accept-Profile: koreadecode` / `Content-Profile: koreadecode` 헤더, supabase-js 는 `db: { schema: 'koreadecode' }` 옵션을 쓴다.
 
 ## Tables
 

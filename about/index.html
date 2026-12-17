@@ -499,8 +499,8 @@
         initAnalytics();
 
         // Miss Park portrait can be swapped from the admin (site_settings.hero.miss_park_image)
-        fetch('https://agkkvtfwqmzgbrqhvohs.supabase.co/rest/v1/site_settings?select=value&key=eq.hero&limit=1', {
-            headers: { apikey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFna2t2dGZ3cW16Z2JycWh2b2hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2MTU5MDIsImV4cCI6MjA4NjE5MTkwMn0.nZZ8Qrt0dU_v4CSeiVy4DM1IQLAEGBmKldtiotb6Oh8' },
+        fetch('https://dhdjuldbdzbeddsggroh.supabase.co/rest/v1/site_settings?select=value&key=eq.hero&limit=1', {
+            headers: { apikey: 'sb_publishable_JnOpnSKDdp-nxt1ADGlRsQ_PTrzphBn', 'Accept-Profile': 'koreadecode' },
         })
             .then((r) => r.json())
             .then((rows) => {

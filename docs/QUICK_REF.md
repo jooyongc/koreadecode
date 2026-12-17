@@ -41,7 +41,7 @@ git push origin main
 | Variable | Type | Location |
 |----------|------|----------|
 | `SUPABASE_URL` | Public | wrangler.toml [vars] |
-| `SUPABASE_ANON_KEY` | Public | wrangler.toml [vars] |
+| `SUPABASE_PUBLISHABLE_KEY` | Public (`sb_publishable_…`) | wrangler.toml [vars] |
 | `GEMINI_API_KEY` | Secret | Cloudflare Dashboard |
 | `UNSPLASH_ACCESS_KEY` | Secret | Cloudflare Dashboard |
 | `PEXELS_API_KEY` | Secret | Cloudflare Dashboard |
@@ -49,7 +49,7 @@ git push origin main
 
 ## Key URLs
 - GitHub: https://github.com/jooyongc/koreadecode
-- Supabase Dashboard: https://supabase.com/dashboard/project/agkkvtfwqmzgbrqhvohs
+- Supabase Dashboard: https://supabase.com/dashboard/project/dhdjuldbdzbeddsggroh (테이블은 `koreadecode` 스키마)
 - WordPress Legacy: https://koreadecode.mycafe24.com
 
 ## Related Docs

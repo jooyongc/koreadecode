@@ -9,8 +9,8 @@ export async function onRequest(context) {
     });
   }
 
-  const SUPABASE_URL = env.SUPABASE_URL || 'https://agkkvtfwqmzgbrqhvohs.supabase.co';
-  const SUPABASE_ANON_KEY = env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFna2t2dGZ3cW16Z2JycWh2b2hzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA2MTU5MDIsImV4cCI6MjA4NjE5MTkwMn0.nZZ8Qrt0dU_v4CSeiVy4DM1IQLAEGBmKldtiotb6Oh8';
+  const SUPABASE_URL = env.SUPABASE_URL || 'https://dhdjuldbdzbeddsggroh.supabase.co';
+  const SUPABASE_PUBLISHABLE_KEY = env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_JnOpnSKDdp-nxt1ADGlRsQ_PTrzphBn';
 
   const url = new URL(request.url);
   const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
@@ -21,8 +21,9 @@ export async function onRequest(context) {
   const offset = (page - 1) * limit;
 
   const headers = {
-    'apikey': SUPABASE_ANON_KEY,
-    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+    'apikey': SUPABASE_PUBLISHABLE_KEY,
+    'Accept-Profile': 'koreadecode',
+    'Content-Profile': 'koreadecode',
     'Content-Type': 'application/json',
     'Prefer': 'count=exact',
   };
