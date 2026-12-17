@@ -21,14 +21,20 @@
  *     provider, deeplink, preset_id?, featured?, meta? }
  *
  * 환경변수:
- *   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY (wrangler.toml의 [vars]와 동일)
+ *   SUPABASE_URL (기본값 새 프로젝트), SUPABASE_SECRET_KEY (sb_secret_… — 서버 키, 필수)
+ *   12/17부터 hotel_deals·deal_snapshots 쓰기는 관리자·서버 키만 됩니다(공개 키로는 막힘).
+ *   키는 코드에 넣지 말고 환경변수로만: SUPABASE_SECRET_KEY=... node scripts/collect-gondola-deals.js ...
  */
 
 const fs = require('fs');
 const path = require('path');
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://dhdjuldbdzbeddsggroh.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_JnOpnSKDdp-nxt1ADGlRsQ_PTrzphBn';
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY || '';
+if (!SUPABASE_SECRET_KEY.startsWith('sb_secret_')) {
+  console.error('SUPABASE_SECRET_KEY(sb_secret_…) 환경변수가 필요합니다.');
+  process.exit(1);
+}
 
 const args = process.argv.slice(2);
 const isDryRun = args.includes('--dry-run');
@@ -90,7 +96,7 @@ async function sbFetch(endpoint, opts = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, {
     ...opts,
     headers: {
-      apikey: SUPABASE_PUBLISHABLE_KEY,
+      apikey: SUPABASE_SECRET_KEY,
       'Accept-Profile': 'koreadecode',
       'Content-Profile': 'koreadecode',
       'Content-Type': 'application/json',
