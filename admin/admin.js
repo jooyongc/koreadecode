@@ -2554,7 +2554,7 @@ function cmFriendlyError(e) {
     if (/community_admin|does not exist|Could not find the function/i.test(msg))
         return 'Community admin is not set up yet. Run scripts/community-admin.sql in the Supabase SQL editor.';
     if (/Not allowed|permission denied/i.test(msg))
-        return 'This account is not a community moderator. Add it in community_moderators (see scripts/community-admin.sql).';
+        return 'This account is not a Korea Decode admin. Add it to koreadecode.admins (see scripts/community-admin.sql).';
     return msg;
 }
 
