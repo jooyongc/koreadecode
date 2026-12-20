@@ -2538,12 +2538,14 @@ async function saveAboutSettings() {
 const CM_HELP = {
     held: 'Held by the spam filter (links, phone numbers, promo keywords) or hidden after 3 reports. Publish the good ones, delete the rest.',
     reported: 'Anything a reader reported, visible or not. Publishing clears its reports.',
-    recent: 'The newest posts and comments.',
+    recent: 'The newest posts and comments that are already on the site.',
+    scheduled: 'Popular questions waiting for their date. Each one appears on the site at the time shown; answer it there once it is out.',
 };
 let cmFilter = 'held';
 
 function cmTimeAgo(iso) {
     const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 0) return 'out ' + new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     if (m < 60) return `${Math.max(m, 0)}m ago`;
     if (m < 1440) return `${Math.round(m / 60)}h ago`;
     return new Date(iso).toLocaleDateString();
@@ -2568,6 +2570,8 @@ async function loadCommunityCounts() {
     set('cm-stat-comments', data.comments_today);
     const badge = document.getElementById('cm-nav-badge');
     if (badge) { badge.textContent = data.held; badge.hidden = !data.held; }
+    const sched = document.getElementById('cm-sched-count');
+    if (sched) sched.textContent = data.scheduled ? `(${data.scheduled})` : '';
 }
 
 async function loadCommunityAdmin() {
@@ -2591,17 +2595,19 @@ async function loadCommunityAdmin() {
 function renderCommunityAdmin(items) {
     const list = document.getElementById('cm-admin-list');
     if (!items.length) {
-        list.innerHTML = `<div class="cm-admin-empty">${cmFilter === 'held' ? 'Nothing waiting for review.' : cmFilter === 'reported' ? 'No reports.' : 'No posts yet.'}</div>`;
+        list.innerHTML = `<div class="cm-admin-empty">${cmFilter === 'held' ? 'Nothing waiting for review.' : cmFilter === 'reported' ? 'No reports.' : cmFilter === 'scheduled' ? 'Nothing scheduled.' : 'No posts yet.'}</div>`;
         return;
     }
     list.innerHTML = items.map(it => {
         const link = `/#/post/${encodeURIComponent(it.post_id)}`;
         const body = (it.body || '').slice(0, 280);
+        const status = it.hidden ? ['status-scheduled', 'Hidden']
+            : it.scheduled ? ['status-draft', 'Scheduled'] : ['status-published', 'Live'];
         return `
         <div class="cm-admin-row${it.hidden ? ' is-hidden' : ''}" data-type="${escHtml(it.type)}" data-id="${escHtml(it.id)}">
             <div class="cm-admin-meta">
-                <span class="status-badge ${it.hidden ? 'status-scheduled' : 'status-published'}">${it.hidden ? 'Hidden' : 'Live'}</span>
-                <span class="cm-admin-type">${it.type === 'post' ? 'Post' : 'Comment'}</span>
+                <span class="status-badge ${status[0]}">${status[1]}</span>
+                <span class="cm-admin-type">${it.type === 'post' ? (it.is_faq ? 'Popular question' : 'Post') : 'Comment'}</span>
                 <span>d/${escHtml(it.board_slug)}</span>
                 <span>${escHtml(it.author_name)}</span>
                 <span>${cmTimeAgo(it.created_at)}</span>
@@ -2614,7 +2620,7 @@ function renderCommunityAdmin(items) {
                     ? '<button type="button" class="btn btn-primary btn-sm" data-cm-act="publish"><i class="ph ph-check"></i> Publish</button>'
                     : '<button type="button" class="btn btn-outline btn-sm" data-cm-act="hide"><i class="ph ph-eye-slash"></i> Hide</button>'}
                 <button type="button" class="btn btn-danger btn-sm" data-cm-act="delete"><i class="ph ph-trash"></i> Delete</button>
-                ${it.hidden ? '' : `<a class="btn btn-outline btn-sm" href="${link}" target="_blank" rel="noopener"><i class="ph ph-arrow-square-out"></i> View</a>`}
+                ${it.hidden || it.scheduled ? '' : `<a class="btn btn-outline btn-sm" href="${link}" target="_blank" rel="noopener"><i class="ph ph-arrow-square-out"></i> View</a>`}
             </div>
         </div>`;
     }).join('');

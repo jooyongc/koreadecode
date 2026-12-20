@@ -359,6 +359,7 @@
 }
 .cm-badge-editor { background: var(--accent); color: #000; }
 .cm-badge-local { border: 1px solid var(--accent); color: var(--accent); }
+.cm-badge-faq { border: 1px solid var(--cm-border); color: var(--text-secondary); }
 
 .cm-flair {
   display: inline-block;

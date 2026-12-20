@@ -7,4 +7,4 @@
 
 alter table koreadecode.community_posts drop constraint if exists community_posts_board_slug_check;
 alter table koreadecode.community_posts add constraint community_posts_board_slug_check
-  check (board_slug in ('daiso','oliveyoung','skinclinic','ktx','subway','myeongdong','busan','jeju','jeonju','pharmacy','money','esim','livingalone','studyinkorea','kpop'));
+  check (board_slug in ('firsttrip','daiso','oliveyoung','skinclinic','ktx','subway','myeongdong','busan','jeju','jeonju','pharmacy','money','esim','livingalone','studyinkorea','kpop'));
