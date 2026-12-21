@@ -57,6 +57,9 @@ Gondola 기반 호텔 딜 원본. Travel 수익화의 기초 데이터.
 - 운영: 글/댓글 숨기기 = 대시보드에서 `hidden = true`. 배지 = `author_role`을 `editor`/`local`로, `author_note`(예: Pharmacist). 로컬 답변 표시 = `is_local_answer = true`
 - 테이블이 없으면 프론트는 시드 데이터 + localStorage 모드로 자동 폴백
 - 아래 "쓰기는 Workers에서만" 규칙의 예외: 쓰기는 위 DB 함수가 검증하는 경로로만 허용
+- 인기 질문(FAQ): `is_faq = true` 글은 사이트에 "Popular question" 배지로 표시. 구글 자동완성 기반 질문을 Korea Decode가 올림(답은 Miss Park 댓글). 설치: `scripts/community-faq.sql` 1회 → 배치 `scripts/faq/batch-XX.sql` 실행
+- 예약 공개: `created_at`이 미래인 글은 그 시각까지 사이트에 안 보임(restrictive RLS `community_posts_published`). 어드민 Community → Scheduled 탭에서 확인
+- 다음 배치 만들기: `scripts/faq/questions-XX.tsv`(board, title, body) 작성 → `python3 scripts/faq/build.py scripts/faq/questions-XX.tsv 시작일 > scripts/faq/batch-XX.sql` (하루 10개, 07:30–23:00 KST, 같은 제목은 건너뜀)
 
 ## Current Rules
 - 모든 테이블에 **RLS (Row Level Security)** 활성화

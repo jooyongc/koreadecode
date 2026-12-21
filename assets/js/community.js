@@ -140,7 +140,7 @@ async function copyText(text, okMessage) {
 /* Store                                                              */
 /* ------------------------------------------------------------------ */
 
-const POST_COLS = 'id, board_slug, author_name, author_role, author_note, flair, title, body, thumbnail_url, spec_korean_name, spec_romanized, spec_price_krw, spec_local_tip, vote_count, created_at';
+const POST_COLS = 'id, is_faq, board_slug, author_name, author_role, author_note, flair, title, body, thumbnail_url, spec_korean_name, spec_romanized, spec_price_krw, spec_local_tip, vote_count, created_at';
 const COMMENT_COLS = 'id, post_id, parent_id, author_name, author_role, author_note, body, is_local_answer, vote_count, created_at';
 
 function mapPost(r) {
@@ -148,6 +148,7 @@ function mapPost(r) {
     id: r.id,
     board: r.board_slug,
     author: { handle: r.author_name, role: r.author_role || 'member', note: r.author_note || undefined },
+    isFaq: Boolean(r.is_faq),
     flair: r.flair,
     title: r.title,
     body: r.body || '',
@@ -227,8 +228,13 @@ const store = {
   async load() {
     try {
       const cols = (c) => c.replace(/\s+/g, '');
+      const postsPath = (c) => `community_posts?select=${cols(c)}&order=created_at.desc&limit=300`;
       const [posts, comments] = await Promise.all([
-        sbGet(`community_posts?select=${cols(POST_COLS)}&order=created_at.desc&limit=300`),
+        // is_faq arrives with scripts/community-faq.sql; until that runs, read without it
+        sbGet(postsPath(POST_COLS)).catch((err) => {
+          if (!/is_faq/.test(err?.message || '')) throw err;
+          return sbGet(postsPath(POST_COLS.replace('is_faq, ', '')));
+        }),
         sbGet(`community_comments?select=${cols(COMMENT_COLS)}&order=created_at.asc&limit=3000`),
       ]);
       this.dbPosts = (posts || []).map(mapPost);
@@ -540,6 +546,13 @@ function authorBadge(author) {
   return `<span class="cm-handle">${esc(author.handle)}</span>`;
 }
 
+// Questions collected from what people often search on Google, posted by the editors
+function faqBadge(post) {
+  return post.isFaq
+    ? '<span class="cm-badge cm-badge-faq" title="A question people often search on Google, posted by Korea Decode. Answers come from Miss Park and readers.">Popular question</span>'
+    : '';
+}
+
 function specBar(spec, compact = false) {
   if (!spec || !spec.koreanName) return '';
   const price = spec.priceKRW
@@ -679,7 +692,7 @@ function postCard(post) {
       <div class="cm-card-main">
         <div class="cm-meta">
           <a class="cm-board-pill" href="${boardHash(post.board)}">${board ? `${board.emoji} ${esc(board.name)}` : esc(post.board)}</a>
-          ${authorBadge(post.author)}
+          ${authorBadge(post.author)}${faqBadge(post)}
           <span class="cm-dot" aria-hidden="true">·</span>
           <time datetime="${esc(post.createdAt)}">${timeAgo(post.createdAt)}</time>
         </div>
@@ -863,7 +876,7 @@ function renderPost(route) {
         <article class="cm-post">
           <div class="cm-meta">
             <a class="cm-board-pill" href="${boardHash(post.board)}">${board ? `${board.emoji} ${esc(board.name)}` : esc(post.board)}</a>
-            ${authorBadge(post.author)}
+            ${authorBadge(post.author)}${faqBadge(post)}
             <span class="cm-dot" aria-hidden="true">·</span>
             <time datetime="${esc(post.createdAt)}">${timeAgo(post.createdAt)}</time>
           </div>

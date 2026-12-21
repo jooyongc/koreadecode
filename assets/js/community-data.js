@@ -15,7 +15,7 @@ export const KRW_PER_USD = 1335;
 /** Board groups, in display order (select optgroups + sidebar headings). */
 export const BOARD_GROUPS = [
   { key: 'shop', label: 'Shopping & Beauty' },
-  { key: 'move', label: 'Getting Around' },
+  { key: 'move', label: 'Plan & Get Around' },
   { key: 'place', label: 'Places' },
   { key: 'live', label: 'Living in Korea' },
   { key: 'culture', label: 'K-Culture' },
@@ -30,7 +30,9 @@ export const BOARDS = [
     description: 'Hauls, dupes, tax-refund tips and what locals actually repurchase.' },
   { slug: 'skinclinic', group: 'shop', name: 'd/skinclinic', emoji: '✨',
     description: 'Dermatology and skin clinics: what to book, fair prices, English-friendly clinics and aftercare.' },
-  // Getting Around
+  // Plan & Get Around
+  { slug: 'firsttrip', group: 'move', name: 'd/firsttrip', emoji: '🧳',
+    description: 'First trip to Korea: K-ETA and visas, when to go, budget, safety and itineraries.' },
   { slug: 'ktx', group: 'move', name: 'd/ktx', emoji: '🚄',
     description: 'KTX & SRT: booking on Korail, Korail Pass, which station, seats and luggage.' },
   { slug: 'subway', group: 'move', name: 'd/subway', emoji: '🚇',
@@ -62,6 +64,7 @@ export const BOARDS = [
 
 /** Which editorial guide to suggest next to a board's posts. */
 export const BOARD_RELATED_GUIDE = {
+  firsttrip: 'myeongdong',
   ktx: 'jeonju',
   jeonju: 'jeonju',
   busan: 'jeonju',
