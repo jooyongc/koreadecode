@@ -9,7 +9,7 @@ between 07:30 and 23:00 Korea time, starting on the given date.
 The SQL skips any question already posted (same title), so it is safe to re-run.
 Run scripts/community-faq.sql once before the first batch.
 """
-import csv, datetime as dt, random, sys
+import csv, datetime as dt, random, re, sys
 
 PER_DAY = 10
 NICKS = """emma.travels jonas_k mia_in_seoul liam.wanders sofia_r noah.b ava_lee_ lucas.m chloe_trip ethan.w
@@ -28,6 +28,10 @@ def main(tsv, start):
             if not line.strip() or line.startswith('#'):
                 continue
             board, title, body = (line.rstrip('\n').split('\t') + ['', ''])[:3]
+            # The Supabase SQL editor reads "select ... into X" or "create table X" even inside
+            # quoted text, then appends ALTER TABLE "X" ENABLE ROW LEVEL SECURITY and fails.
+            if re.search(r'\binto\b|create\s+(\w+\s+)?table\b', title + ' ' + body, re.I):
+                sys.exit('Reword (no "into" / "create table"): ' + title)
             rows.append((board.strip(), title.strip(), body.strip()))
     rnd = random.Random(start)
     rnd.shuffle(rows)
