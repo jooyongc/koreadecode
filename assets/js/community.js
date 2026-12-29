@@ -2,7 +2,7 @@
  * Korea Decode — Community (Editorial + Q&A)
  *
  * Hash routes on the home page (/):
- *   #/                 → All (Editor's Decode spotlight + feed)
+ *   #/                 → All (one top question per board, feed, then Editor's Decode)
  *   #/guides           → Editor's Guides grid (blog posts from Supabase)
  *   #/d/<board>        → one board's feed
  *   #/post/<id>        → post detail with nested comments
@@ -88,6 +88,14 @@ function timeAgo(iso) {
 
 function ageHours(iso) {
   return Math.max(0, (Date.now() - new Date(iso).getTime()) / 3600000);
+}
+
+// Editor answers cite a source: show its address as a short link
+function linkSources(html) {
+  return html.replace(/https:\/\/[^\s<]+/g, (url) => {
+    const host = url.slice(8).split(/[/?#]/)[0].replace(/^www\./, '');
+    return `<a class="cm-source" href="${url}" target="_blank" rel="nofollow noopener">${host}</a>`;
+  });
 }
 
 function paragraphs(text) {
@@ -228,7 +236,7 @@ const store = {
   async load() {
     try {
       const cols = (c) => c.replace(/\s+/g, '');
-      const postsPath = (c) => `community_posts?select=${cols(c)}&order=created_at.desc&limit=300`;
+      const postsPath = (c) => `community_posts?select=${cols(c)}&order=created_at.desc&limit=1000`;
       const [posts, comments] = await Promise.all([
         // is_faq arrives with scripts/community-faq.sql; until that runs, read without it
         sbGet(postsPath(POST_COLS)).catch((err) => {
@@ -495,7 +503,10 @@ const ui = {
   collapsed: new Set(),
   replyingTo: null, // comment id with open inline reply box
   ready: false, // true once posts are loaded
+  limit: 20, // posts shown in the feed; "More questions" adds another page
+  feedKey: '',
 };
+const PAGE_SIZE = 20;
 
 function parseRoute() {
   const raw = window.location.hash.replace(/^#/, '') || '/';
@@ -630,8 +641,8 @@ function editorialCard(card) {
 function navItems() {
   return [
     { key: 'all', label: 'All', emoji: '🔥' },
-    { key: 'guides', label: "Editor's Guides", emoji: '📰' },
     ...BOARDS.map((b) => ({ key: b.slug, label: b.name, emoji: b.emoji, members: b.members, group: b.group })),
+    { key: 'guides', label: "Editor's Guides", emoji: '📰', group: 'blog' },
   ];
 }
 
@@ -645,7 +656,7 @@ function renderNav(route) {
     if (it.group && it.group !== lastGroup) {
       lastGroup = it.group;
       const g = BOARD_GROUPS.find((x) => x.key === it.group);
-      heading = `<span class="cm-side-group">${esc(g ? g.label : '')}</span>`;
+      heading = `<span class="cm-side-group">${esc(g ? g.label : 'Blog')}</span>`;
     }
     return `${heading}
     <a href="${boardHash(it.key)}" class="cm-side-item ${current === it.key ? 'active' : ''}" ${current === it.key ? 'aria-current="page"' : ''}>
@@ -681,6 +692,41 @@ function matchesQuery(post, q) {
 
 function hotScore(post) {
   return store.score('post', post) / Math.pow(ageHours(post.createdAt) + 2, 1.5);
+}
+
+// One question per board for the front page: most answered, then most upvoted, then newest
+function topQuestions(posts) {
+  const rank = (p) => [store.comments(p.id).length, store.score('post', p), new Date(p.createdAt).getTime()];
+  const better = (a, b) => {
+    const [x, y] = [rank(a), rank(b)];
+    const i = x.findIndex((v, k) => v !== y[k]);
+    return i >= 0 && x[i] > y[i];
+  };
+  return BOARDS.map((board) => {
+    const top = posts.filter((p) => p.board === board.slug).reduce((best, p) => (!best || better(p, best) ? p : best), null);
+    return top && { board, post: top };
+  }).filter(Boolean);
+}
+
+function topSection(posts) {
+  const rows = topQuestions(posts);
+  if (!rows.length) return '';
+  return `
+    <section class="cm-top" aria-labelledby="cm-top-title">
+      <div class="cm-section-head"><h2 id="cm-top-title" class="cm-eyebrow">Top question in each board</h2></div>
+      <div class="cm-top-grid">${rows.map(({ board, post }) => {
+    const count = store.comments(post.id).length;
+    return `
+        <article class="cm-top-item" data-action="open-post" data-id="${esc(post.id)}">
+          <div class="cm-top-head">
+            <a class="cm-top-board" href="${boardHash(board.slug)}">${board.emoji} ${esc(board.name)}</a>
+            <span class="cm-top-count"><i class="ph ph-chat-circle" aria-hidden="true"></i> ${count}<span class="sr-only"> comments</span></span>
+          </div>
+          <h3><a href="${postHash(post.id)}">${esc(post.title)}</a></h3>
+        </article>`;
+  }).join('')}
+      </div>
+    </section>`;
 }
 
 function postCard(post) {
@@ -737,7 +783,15 @@ function renderFeed(route) {
         </div>
       </section>`;
 
-  const spotlight = route.board === 'all' && !q
+  const home = route.board === 'all' && !q;
+  const top = home ? topSection(store.posts()) : '';
+  const feedKey = `${route.board}|${route.sort}|${q}`;
+  if (feedKey !== ui.feedKey) {
+    ui.feedKey = feedKey;
+    ui.limit = PAGE_SIZE;
+  }
+
+  const spotlight = home
     ? `<section class="cm-spotlight" aria-labelledby="cm-spot-title">
         <div class="cm-section-head">
           <h2 id="cm-spot-title" class="cm-eyebrow">Editor's Decode</h2>
@@ -756,7 +810,8 @@ function renderFeed(route) {
 
   let list;
   if (posts.length) {
-    list = posts.map(postCard).join('');
+    list = posts.slice(0, ui.limit).map(postCard).join('');
+    if (posts.length > ui.limit) list += '<button type="button" class="cm-more-btn" data-action="more-posts">More questions</button>';
   } else if (q) {
     list = `<div class="cm-empty"><p>No posts match “${esc(q)}”.</p><button type="button" class="cm-btn-ask" data-action="open-create">+ Ask it yourself</button></div>`;
   } else {
@@ -767,7 +822,7 @@ function renderFeed(route) {
       </div>`;
   }
 
-  $('#cm-view').innerHTML = `${heading}${spotlight}<section class="cm-feed" aria-label="Posts">${tabs}<div class="cm-list">${list}</div></section>`;
+  $('#cm-view').innerHTML = `${heading}${top}<section class="cm-feed" aria-label="Posts">${tabs}<div class="cm-list">${list}</div></section>${spotlight}`;
 }
 
 function renderGuides() {
@@ -839,7 +894,7 @@ function commentNode(node, depth = 0) {
         ${collapsed && hidden ? `<span class="cm-hidden-count">+${hidden} more</span>` : ''}
       </div>
       ${collapsed ? '' : `
-        <div class="cm-comment-body">${paragraphs(node.body)}</div>
+        <div class="cm-comment-body">${node.author.role === 'editor' ? linkSources(paragraphs(node.body)) : paragraphs(node.body)}</div>
         <div class="cm-comment-actions">
           ${votePill('comment', node, 'cm-vote-sm')}
           <button type="button" class="cm-action" data-action="reply" data-id="${esc(node.id)}"><i class="ph ph-arrow-bend-up-left"></i> Reply</button>
@@ -1127,6 +1182,10 @@ function onClick(e) {
   }
 
   switch (action) {
+    case 'more-posts':
+      ui.limit += PAGE_SIZE;
+      render();
+      break;
     case 'vote': {
       const { type, id } = actionEl.dataset;
       const paint = () => {
