@@ -90,6 +90,14 @@ function ageHours(iso) {
   return Math.max(0, (Date.now() - new Date(iso).getTime()) / 3600000);
 }
 
+// Editor answers cite a source: show its address as a short link
+function linkSources(html) {
+  return html.replace(/https:\/\/[^\s<]+/g, (url) => {
+    const host = url.slice(8).split(/[/?#]/)[0].replace(/^www\./, '');
+    return `<a class="cm-source" href="${url}" target="_blank" rel="nofollow noopener">${host}</a>`;
+  });
+}
+
 function paragraphs(text) {
   return String(text || '')
     .split(/\n{2,}/)
@@ -886,7 +894,7 @@ function commentNode(node, depth = 0) {
         ${collapsed && hidden ? `<span class="cm-hidden-count">+${hidden} more</span>` : ''}
       </div>
       ${collapsed ? '' : `
-        <div class="cm-comment-body">${paragraphs(node.body)}</div>
+        <div class="cm-comment-body">${node.author.role === 'editor' ? linkSources(paragraphs(node.body)) : paragraphs(node.body)}</div>
         <div class="cm-comment-actions">
           ${votePill('comment', node, 'cm-vote-sm')}
           <button type="button" class="cm-action" data-action="reply" data-id="${esc(node.id)}"><i class="ph ph-arrow-bend-up-left"></i> Reply</button>

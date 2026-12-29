@@ -630,6 +630,7 @@
 }
 .cm-post-body p + p,
 .cm-comment-body p + p { margin-top: 0.9em; }
+.cm-source { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
 
 /* Reply box */
 .cm-reply-form {

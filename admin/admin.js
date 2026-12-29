@@ -2539,7 +2539,7 @@ const CM_HELP = {
     held: 'Held by the spam filter (links, phone numbers, promo keywords) or hidden after 3 reports. Publish the good ones, delete the rest.',
     reported: 'Anything a reader reported, visible or not. Publishing clears its reports.',
     recent: 'The newest posts and comments that are already on the site.',
-    scheduled: 'Popular questions waiting for their date. Each one appears on the site at the time shown; answer it there once it is out.',
+    scheduled: 'Popular questions and Korea Decode answers waiting for their time. Delete any you do not want to appear.',
 };
 let cmFilter = 'held';
 
