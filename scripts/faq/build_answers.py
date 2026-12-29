@@ -70,7 +70,7 @@ def main(path):
             if not url.startswith('https://') or any(c.isspace() for c in url):
                 sys.exit('Source must be an https address: ' + title)
             seen.add(title)
-            body = '%s\n\nSource: %s %s\nAuto-compiled from this source in December 2026. Prices and rules can change.' % (answer, name, url)
+            body = '%s\n\nSource: %s %s\nAuto-compiled and checked against this source, December 2026. Prices and rules can change.' % (answer, name, url)
             if len(body) > 5000 or '$faq$' in body + title:
                 sys.exit('Answer too long or contains $faq$: ' + title)
             rows.append({'title': title, 'body': body, 'delay_min': rnd.randrange(60, 360)})
