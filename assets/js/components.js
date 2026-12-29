@@ -98,6 +98,7 @@ export function injectFooter() {
           <a href="/">Community</a>
           <a href="/#/guides">Editor's Guides</a>
           <a href="/about/">About</a>
+          <a href="https://www.instagram.com/korea.decode/" target="_blank" rel="noopener">Instagram</a>
         </div>
         <div class="footer-section">
           <h4>Info</h4>
