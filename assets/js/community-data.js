@@ -37,6 +37,8 @@ export const BOARDS = [
     description: 'KTX & SRT: booking on Korail, Korail Pass, which station, seats and luggage.' },
   { slug: 'subway', group: 'move', name: 'd/subway', emoji: '🚇',
     description: 'Subway, buses, T-money, airport rail and late-night taxis (Kakao T).' },
+  { slug: 'stay', group: 'move', name: 'd/stay', emoji: '🛏️',
+    description: 'Where to stay: neighborhoods, hanok stays, hostels, motels and hotel check-in questions.' },
   // Places
   { slug: 'myeongdong', group: 'place', name: 'd/myeongdong', emoji: '🏮', members: 15200,
     description: 'Street food prices, money exchange and not getting overcharged.' },
@@ -46,6 +48,8 @@ export const BOARDS = [
     description: 'Flights, car rental vs bus, Hallasan, beaches and where to stay on the island.' },
   { slug: 'jeonju', group: 'place', name: 'd/jeonju', emoji: '🏯',
     description: 'Hanok Village, bibimbap at the source, hanbok rental and a weekend from Seoul.' },
+  { slug: 'daytrips', group: 'place', name: 'd/daytrips', emoji: '🚌',
+    description: 'Day trips from Seoul and Busan: Suwon, Sokcho, Gangneung, Gyeongju and how to get there.' },
   // Living in Korea
   { slug: 'pharmacy', group: 'live', name: 'd/pharmacy', emoji: '💊', members: 12900,
     description: 'Korean names for common meds, what to say at the 약국, and when to see a doctor.' },
@@ -57,7 +61,13 @@ export const BOARDS = [
     description: 'Trash rules, 원룸 life, utilities and daily admin for long stays.' },
   { slug: 'studyinkorea', group: 'live', name: 'd/studyinkorea', emoji: '🎓', members: 6300,
     description: 'Language schools, D-2/D-4 visas, dorms and campus life.' },
+  { slug: 'work', group: 'live', name: 'd/work', emoji: '💼',
+    description: 'Work visas, teaching English, working holiday, digital nomads and paperwork.' },
   // K-Culture
+  { slug: 'food', group: 'culture', name: 'd/food', emoji: '🍜',
+    description: 'What to eat, how to order, Korean BBQ, street food, cafes and dietary needs.' },
+  { slug: 'kdrama', group: 'culture', name: 'd/kdrama', emoji: '🎬',
+    description: 'What to watch, filming locations and the things you only see in dramas.' },
   { slug: 'kpop', group: 'culture', name: 'd/kpop', emoji: '🎤',
     description: 'Concert ticketing, fan cafés, album shops, pop-ups and filming spots.' },
 ];
@@ -70,6 +80,11 @@ export const BOARD_RELATED_GUIDE = {
   busan: 'jeonju',
   jeju: 'jeonju',
   kpop: 'bts',
+  kdrama: 'bts',
+  food: 'myeongdong',
+  stay: 'myeongdong',
+  daytrips: 'jeonju',
+  work: 'jeonju',
   daiso: 'myeongdong',
   oliveyoung: 'myeongdong',
   pharmacy: 'myeongdong',
