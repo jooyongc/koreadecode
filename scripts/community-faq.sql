@@ -30,7 +30,7 @@ create policy "community_posts_published" on koreadecode.community_posts
 -- 3. Board list (keep in sync with assets/js/community-data.js BOARDS)
 alter table koreadecode.community_posts drop constraint if exists community_posts_board_slug_check;
 alter table koreadecode.community_posts add constraint community_posts_board_slug_check
-  check (board_slug in ('firsttrip','daiso','oliveyoung','skinclinic','ktx','subway','myeongdong','busan','jeju','jeonju','pharmacy','money','esim','livingalone','studyinkorea','kpop'));
+  check (board_slug in ('firsttrip','daiso','oliveyoung','skinclinic','ktx','subway','myeongdong','busan','jeju','jeonju','pharmacy','money','esim','livingalone','studyinkorea','kpop','food','stay','work','daytrips','kdrama'));
 
 -- 4. Admin list / counts with scheduled posts
 --   p_filter: 'held' | 'reported' | 'recent' (already out) | 'scheduled' (not out yet, soonest first)
